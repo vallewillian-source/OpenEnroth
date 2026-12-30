@@ -1684,3 +1684,17 @@ GAME_TEST(Prs, Pr3450d) {
         EXPECT_EQ(mapTape.size(), 1);
     }
 }
+
+GAME_TEST(Prs, Pr3450e) {
+    // Holding a button of the gamepad should repeat a button in a menu, the same way a held key does.
+    auto mightTape = charTapes.stat(0, ATTRIBUTE_MIGHT);
+    game.pressGuiButton("MainMenu_NewGame");
+    game.tick(2);
+    test.startTaping();
+    game.tick();
+    game.pressGamepadKey(PlatformKey::KEY_GAMEPAD_L1); // Lowers might by 2.
+    game.tick(6); // It repeats for the first time in the last of these frames.
+    game.releaseGamepadKey(PlatformKey::KEY_GAMEPAD_L1);
+
+    EXPECT_EQ(mightTape, tape(30, 28, 26));
+}
