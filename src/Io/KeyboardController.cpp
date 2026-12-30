@@ -1,6 +1,12 @@
 #include "KeyboardController.h"
 
+#include <algorithm>
+
+#include "Library/Platform/Application/PlatformApplication.h"
 #include "Library/Platform/Interface/PlatformEvents.h"
+
+static constexpr Duration FIRST_REPEAT_DELAY = Duration::fromRealtimeMilliseconds(500);
+static constexpr Duration REPEAT_PERIOD = Duration::fromRealtimeMilliseconds(67); // Rounds down to 8 ticks, 62.5 ms.
 
 KeyboardController::KeyboardController() : PlatformEventFilter({
     EVENT_KEY_PRESS,
@@ -24,8 +30,16 @@ bool KeyboardController::isKeyDownThisFrame(PlatformKey key) const {
     return _isKeyDown[key] || _isKeyPressedThisFrame[key];
 }
 
+bool KeyboardController::isKeyRepeatedThisFrame(PlatformKey key) const {
+    if (key == PlatformKey::KEY_NONE)
+        return false;
+
+    return _isKeyRepeatedThisFrame[key];
+}
+
 bool KeyboardController::keyPressEvent(const PlatformKeyEvent *event) {
-    keyPress(event->key);
+    if (!event->isAutoRepeat)
+        keyPress(event->key);
     return false;
 }
 
@@ -88,24 +102,34 @@ bool KeyboardController::gamepadAxisEvent(const PlatformGamepadAxisEvent *event)
 }
 
 void KeyboardController::processMessages(PlatformEventHandler *eventHandler) {
+    _frameTime = Duration::fromRealtimeMilliseconds(application()->platform()->tickCount());
     _isKeyPressedThisFrame.fill(false);
+    for (PlatformKey key : _isKeyDown.indices()) {
+        _isKeyRepeatedThisFrame[key] = _isKeyDown[key] && _frameTime >= _nextRepeatTimes[key];
+        if (_isKeyRepeatedThisFrame[key])
+            _nextRepeatTimes[key] = std::max(_nextRepeatTimes[key] + REPEAT_PERIOD, _frameTime); // Makes up for one repeat at most after a lag.
+    }
+
     ProxyEventLoop::processMessages(eventHandler);
 }
 
 void KeyboardController::keyPress(PlatformKey key) {
     if (_isKeyDown[key])
-        return; // Auto repeat, or a held stick that moved.
+        return; // A held stick that moved.
 
     _isKeyDown[key] = true;
     _isKeyPressedThisFrame[key] = true;
+    _nextRepeatTimes[key] = _frameTime + FIRST_REPEAT_DELAY;
 }
 
 void KeyboardController::keyRelease(PlatformKey key) {
     _isKeyDown[key] = false;
+    _isKeyRepeatedThisFrame[key] = false;
 }
 
 void KeyboardController::reset() {
     _isKeyDown.fill(false);
     _isKeyPressedThisFrame.fill(false);
+    _isKeyRepeatedThisFrame.fill(false);
     _rightStick = Pointf();
 }
