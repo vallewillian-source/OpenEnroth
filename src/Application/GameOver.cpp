@@ -21,6 +21,7 @@
 
 #include "Core/Time/Time.h"
 
+#include "Library/Image/ImageFunctions.h"
 #include "Library/Image/Pcx.h"
 
 
@@ -108,7 +109,7 @@ std::unique_ptr<GraphicsImage> CreateWinnerCertificate() {
     render->EndLines2D();
     render->EndTextNew();
 
-    RgbaImage pixels = render->MakeFullScreenshot();
+    RgbaImage pixels = flipVertically(render->ReadScreenPixels());
     ufs->write("MM7_Win.Pcx", pcx::encode(pixels));
     std::unique_ptr<GraphicsImage> result = GraphicsImage::Create(std::move(pixels));
 

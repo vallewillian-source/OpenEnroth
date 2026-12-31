@@ -76,6 +76,8 @@ static RenderVertexSoft VertexRenderList[50];
 
 static GLuint framebuffer = 0;
 static GLuint framebufferTextures[2] = {0, 0};
+static GLuint sceneFramebuffer = 0;
+static GLuint sceneFramebufferTextures[2] = {0, 0};
 static bool OpenGLES = false;
 
 namespace detail_gl_error {
@@ -278,12 +280,31 @@ void OpenGLRenderer::BeginScene3D() {
 
     // Setup for 3D
 
-    if (outputRender != outputPresent) {
+    if (frameLayout.isLayered()) {
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffer);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, framebufferTextures[0], 0);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, framebufferTextures[1], 0);
+        GL_Check_Framebuffer(__FUNCTION__);
+
+        glDisable(GL_SCISSOR_TEST);
+        glClearColor(0, 0, 0, 0);
+        glClear(GL_COLOR_BUFFER_BIT);
+
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneFramebuffer);
+        GL_Check_Framebuffer(__FUNCTION__);
+
+        _sceneTargetActive = true;
+        glEnable(GL_SCISSOR_TEST);
+        SetUIClipRect(clipRect);
+    } else if (outputRender != outputPresent) {
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffer);
         glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, framebufferTextures[0], 0);
         glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, framebufferTextures[1], 0);
 
         GL_Check_Framebuffer(__FUNCTION__);
+        _sceneTargetActive = false;
+    } else {
+        _sceneTargetActive = false;
     }
 
     glDepthMask(GL_TRUE);
@@ -760,23 +781,108 @@ RgbaImage OpenGLRenderer::MakeViewportScreenshot(const int width, const int heig
     spell_fx_renderer->RenderSpecialEffects();
 
     // TODO(captainurist): subImage().scale()
-    RgbaImage sPixels = ReadScreenPixels();
-    float interval_x = static_cast<float>(pViewport.w) / width;
-    float interval_y = static_cast<float>(pViewport.h) / height;
+    RgbaImage sPixels;
+    Recti viewport = pViewport;
+    Sizei targetSize = outputRender;
+    if (frameLayout.isLayered()) {
+        targetSize = frameLayout.sceneSize;
+        viewport = frameLayout.toScene(pViewport);
+        sPixels = RgbaImage::uninitialized(targetSize.w, targetSize.h);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, sceneFramebuffer);
+        glReadPixels(0, 0, targetSize.w, targetSize.h, GL_RGBA, GL_UNSIGNED_BYTE, sPixels.pixels().data());
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    } else {
+        sPixels = ReadScreenPixels();
+    }
+    float interval_x = static_cast<float>(viewport.w) / width;
+    float interval_y = static_cast<float>(viewport.h) / height;
 
     RgbaImage pPixels = RgbaImage::solid(Color(), width, height);
 
     if (uCurrentlyLoadedLevelType != LEVEL_NULL) {
         for (int y = 0; y < height; ++y)
             for (int x = 0; x < width; ++x)
-                pPixels[y][x] = sPixels[outputRender.h - (y + 1) * interval_y - pViewport.y][x * interval_x + pViewport.x];
+                pPixels[y][x] = sPixels[targetSize.h - (y + 1) * interval_y - viewport.y][x * interval_x + viewport.x];
+    }
+
+    if (frameLayout.isLayered()) {
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffer);
+        _sceneTargetActive = false;
+        SetUIClipRect(clipRect);
     }
 
     return pPixels;
 }
 
 RgbaImage OpenGLRenderer::MakeFullScreenshot() {
-    return flipVertically(ReadScreenPixels());
+    if (!frameLayout.isLayered())
+        return flipVertically(ReadScreenPixels());
+
+    const Sizei sceneSize = frameLayout.sceneSize;
+    GLint prevDrawFramebuffer = 0;
+    GLint prevReadFramebuffer = 0;
+    GLint prevViewport[4] = {};
+    GLint prevScissor[4] = {};
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &prevDrawFramebuffer);
+    glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prevReadFramebuffer);
+    glGetIntegerv(GL_VIEWPORT, prevViewport);
+    glGetIntegerv(GL_SCISSOR_BOX, prevScissor);
+    bool scissorEnabled = glIsEnabled(GL_SCISSOR_TEST) != GL_FALSE;
+    bool depthTestEnabled = glIsEnabled(GL_DEPTH_TEST) != GL_FALSE;
+    bool cullFaceEnabled = glIsEnabled(GL_CULL_FACE) != GL_FALSE;
+    bool blendEnabled = glIsEnabled(GL_BLEND) != GL_FALSE;
+    bool sceneTargetActive = _sceneTargetActive;
+
+    GLuint tempFramebuffer = 0;
+    GLuint tempTexture = 0;
+    glGenFramebuffers(1, &tempFramebuffer);
+    glGenTextures(1, &tempTexture);
+
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, tempTexture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, sceneSize.w, sceneSize.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, tempFramebuffer);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tempTexture, 0);
+    GL_Check_Framebuffer(__FUNCTION__);
+
+    glDisable(GL_SCISSOR_TEST);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, sceneFramebuffer);
+    glBlitFramebuffer(0, 0, sceneSize.w, sceneSize.h, 0, 0, sceneSize.w, sceneSize.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_BLEND);
+    drawInterfaceLayer(Recti(Pointi(0, 0), sceneSize));
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, tempFramebuffer);
+    RgbaImage result = RgbaImage::uninitialized(sceneSize.w, sceneSize.h);
+    glReadPixels(0, 0, sceneSize.w, sceneSize.h, GL_RGBA, GL_UNSIGNED_BYTE, result.pixels().data());
+
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, prevReadFramebuffer);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, prevDrawFramebuffer);
+    glDeleteFramebuffers(1, &tempFramebuffer);
+    glDeleteTextures(1, &tempTexture);
+
+    glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+    glScissor(prevScissor[0], prevScissor[1], prevScissor[2], prevScissor[3]);
+    if (scissorEnabled)
+        glEnable(GL_SCISSOR_TEST);
+    if (depthTestEnabled)
+        glEnable(GL_DEPTH_TEST);
+    if (cullFaceEnabled)
+        glEnable(GL_CULL_FACE);
+    if (!blendEnabled)
+        glDisable(GL_BLEND);
+    _sceneTargetActive = sceneTargetActive;
+
+    return flipVertically(result);
 }
 
 void OpenGLRenderer::BeginDecals() {
@@ -935,10 +1041,13 @@ void OpenGLRenderer::_set_3d_modelview_matrix() {
 // TODO(pskelton): to camera?
 void OpenGLRenderer::_set_ortho_projection(bool gameviewport) {
     if (!gameviewport) { // project over entire window
-        glViewport(0, 0, outputRender.w, outputRender.h);
+        Sizei targetSize = _sceneTargetActive ? frameLayout.sceneSize : outputRender;
+        glViewport(0, 0, targetSize.w, targetSize.h);
         projmat = glm::ortho(float(0), float(outputRender.w), float(outputRender.h), float(0), float(-1), float(1));
     } else { // project to game viewport
-        glViewport(pViewport.x, outputRender.h - (pViewport.y + pViewport.h - 1) - 1, pViewport.w, pViewport.h);
+        Recti viewport = _sceneTargetActive ? frameLayout.toScene(pViewport) : pViewport;
+        int targetHeight = _sceneTargetActive ? frameLayout.sceneSize.h : outputRender.h;
+        glViewport(viewport.x, targetHeight - (viewport.y + viewport.h - 1) - 1, viewport.w, viewport.h);
         projmat = glm::ortho(float(pViewport.x), float(pViewport.x + pViewport.w - 1), float(pViewport.y + pViewport.h - 1), float(pViewport.y), float(1), float(-1));
     }
 }
@@ -1908,7 +2017,12 @@ void OpenGLRenderer::DrawBillboards() {
 
 void OpenGLRenderer::SetUIClipRect(const Recti &rect) {
     this->clipRect = rect;
-    glScissor(rect.x, outputRender.h - rect.y - rect.h, rect.w, rect.h); // invert glscissor co-ords 0,0 is BL
+    if (_sceneTargetActive) {
+        Recti sceneRect = frameLayout.toScene(rect);
+        glScissor(sceneRect.x, frameLayout.sceneSize.h - sceneRect.y - sceneRect.h, sceneRect.w, sceneRect.h);
+    } else {
+        glScissor(rect.x, outputRender.h - rect.y - rect.h, rect.w, rect.h); // invert glscissor co-ords 0,0 is BL
+    }
 }
 
 void OpenGLRenderer::ResetUIClipRect() {
@@ -1926,6 +2040,10 @@ void OpenGLRenderer::BeginScene2D() {
 
         GL_Check_Framebuffer(__FUNCTION__);
     }
+
+    _sceneTargetActive = false;
+    if (frameLayout.isLayered())
+        SetUIClipRect(clipRect);
 
     glDepthMask(GL_FALSE);
     glDisable(GL_DEPTH_TEST);
@@ -2058,7 +2176,10 @@ void OpenGLRenderer::EndTextNew() {
     textshader.use();
 
     glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    if (frameLayout.isLayered())
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    else
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
     TextUniforms uniforms;
     uniforms.projection = projmat;
@@ -2140,11 +2261,102 @@ void OpenGLRenderer::DrawTextNew(const Recti &srcRect, const Recti &dstRect, con
     vert5.colors = cf;
 }
 
+void OpenGLRenderer::drawInterfaceLayer(const Recti &targetRect) {
+    if (!_twodBuffer) {
+        _twodBuffer.reset(GL_DYNAMIC_DRAW,
+            &TwoDVertex::pos,
+            &TwoDVertex::texuv,
+            &TwoDVertex::color,
+            &TwoDVertex::texid,
+            &TwoDVertex::paletteid);
+    }
+
+    ensurePaletteTexture();
+
+    float w = static_cast<float>(targetRect.w);
+    float h = static_cast<float>(targetRect.h);
+    float textureId = static_cast<float>(framebufferTextures[0]);
+
+    std::array<TwoDVertex, 6> vertices = {};
+    auto addVertex = [&](int index, float x, float y, float u, float v) {
+        TwoDVertex &vertex = vertices[index];
+        vertex.pos = Vec3f(x, y, 0);
+        vertex.texuv = Vec2f(u, v);
+        vertex.color = colorTable.White.toColorf();
+        vertex.texid = textureId;
+        vertex.paletteid = 0;
+    };
+    addVertex(0, 0, 0, 0, 0);
+    addVertex(1, w, 0, 1, 0);
+    addVertex(2, w, h, 1, 1);
+    addVertex(3, 0, 0, 0, 0);
+    addVertex(4, w, h, 1, 1);
+    addVertex(5, 0, h, 0, 1);
+
+    glViewport(targetRect.x, targetRect.y, targetRect.w, targetRect.h);
+
+    _twodBuffer.update(vertices);
+    _twodBuffer.bind();
+
+    twodshader.use();
+
+    glActiveTexture(GL_TEXTURE0 + PALETTE_TEXTURE_UNIT);
+    glBindTexture(GL_TEXTURE_2D, paltex2D);
+    glActiveTexture(GL_TEXTURE0);
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+
+    TwoDUniforms uniforms;
+    uniforms.projection = glm::ortho(0.0f, w, 0.0f, h, -1.0f, 1.0f);
+    uniforms.view = glm::mat4(1);
+    uniforms.paltex2D = PALETTE_TEXTURE_UNIT;
+    uniforms.texture0 = 0;
+    uniforms.submit(twodshader);
+
+    GLenum filter = config->graphics.RenderFilter.value() == 1 ? GL_LINEAR : GL_NEAREST;
+    glBindTexture(GL_TEXTURE_2D, framebufferTextures[0]);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+    glDrawArrays(GL_TRIANGLES, 0, vertices.size());
+    drawcalls++;
+
+    twodshader.unuse();
+    _twodBuffer.unbind();
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+}
+
 void OpenGLRenderer::flushAndScale() {
     // flush any undrawn items
     DrawTwodVerts();
     EndLines2D();
     EndTextNew();
+
+    if (frameLayout.isLayered()) {
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+        glDisable(GL_SCISSOR_TEST);
+
+        glViewport(0, 0, outputPresent.w, outputPresent.h);
+        glClearColor(0.0, 0.0, 0.0, 1.0);
+        glClearDepthf(1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, sceneFramebuffer);
+        glBlitFramebuffer(0, 0, frameLayout.sceneSize.w, frameLayout.sceneSize.h,
+                          frameLayout.presentRect.x, frameLayout.presentRect.y,
+                          frameLayout.presentRect.x + frameLayout.presentRect.w, frameLayout.presentRect.y + frameLayout.presentRect.h,
+                          GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+
+        _sceneTargetActive = false;
+        drawInterfaceLayer(frameLayout.presentRect);
+        return;
+    }
 
     if (outputRender != outputPresent) {
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
@@ -3277,6 +3489,11 @@ bool OpenGLRenderer::Reinitialize(bool firstInit) {
 
     glDeleteFramebuffers(1, &framebuffer);
     glDeleteTextures(2, framebufferTextures);
+    glDeleteFramebuffers(1, &sceneFramebuffer);
+    glDeleteTextures(2, sceneFramebufferTextures);
+    sceneFramebuffer = 0;
+    sceneFramebufferTextures[0] = 0;
+    sceneFramebufferTextures[1] = 0;
 
     glGenFramebuffers(1, &framebuffer);
     glGenTextures(2, framebufferTextures);
@@ -3297,11 +3514,46 @@ bool OpenGLRenderer::Reinitialize(bool firstInit) {
     glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, outputRender.w, outputRender.h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
     glBindTexture(GL_TEXTURE_2D, 0);
 
+    if (frameLayout.isLayered()) {
+        glGenFramebuffers(1, &sceneFramebuffer);
+        glGenTextures(2, sceneFramebufferTextures);
+
+        glBindTexture(GL_TEXTURE_2D, sceneFramebufferTextures[0]);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, frameLayout.sceneSize.w, frameLayout.sceneSize.h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+        glBindTexture(GL_TEXTURE_2D, 0);
+
+        glBindTexture(GL_TEXTURE_2D, sceneFramebufferTextures[1]);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, frameLayout.sceneSize.w, frameLayout.sceneSize.h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
+        glBindTexture(GL_TEXTURE_2D, 0);
+
+        GLint previousFramebuffer = 0;
+        glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &previousFramebuffer);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneFramebuffer);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sceneFramebufferTextures[0], 0);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, sceneFramebufferTextures[1], 0);
+        GL_Check_Framebuffer(__FUNCTION__);
+
+        glDisable(GL_SCISSOR_TEST);
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClearDepthf(1.0f);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, previousFramebuffer);
+    }
+
     glViewport(0, 0, outputRender.w, outputRender.h);
     glScissor(0, 0, outputRender.w, outputRender.h);
     glEnable(GL_SCISSOR_TEST);
 
     this->clipRect = Recti(Pointi(0, 0), outputRender);
+    _sceneTargetActive = false;
 
     // PostInitialization();
 
@@ -3499,7 +3751,10 @@ void OpenGLRenderer::DrawTwodVerts() {
     glActiveTexture(GL_TEXTURE0);
 
     glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    if (frameLayout.isLayered())
+        glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    else
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 
     TwoDUniforms uniforms;
     uniforms.projection = projmat;

@@ -2,6 +2,7 @@
 #include <array>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -9,6 +10,7 @@
 #include "Testing/Game/GameTest.h"
 
 #include "Engine/Engine.h"
+#include "Engine/EngineGlobals.h"
 #include "Engine/MapEnumFunctions.h"
 #include "Engine/mm7_data.h"
 #include "Engine/MapEnums.h"
@@ -19,6 +21,7 @@
 #include "Engine/Graphics/Image.h"
 #include "Engine/Graphics/Indoor.h"
 #include "Engine/Graphics/Outdoor.h"
+#include "Engine/Graphics/Renderer/Renderer.h"
 #include "Engine/Graphics/Viewport.h"
 #include "Engine/Objects/Actor.h"
 #include "Engine/Objects/Chest.h"
@@ -40,6 +43,7 @@
 
 #include "Io/Mouse.h"
 
+#include "Utility/ScopeGuard.h"
 #include "Utility/Segment.h"
 
 #include "GameTestCommon.h"
@@ -336,6 +340,85 @@ GAME_TEST(Issues, Issue2075) {
     EXPECT_CONTAINS(statusTape, "Spell failed");
     EXPECT_EQ(stateTape, tape(Dead));
     EXPECT_EQ(paralyzedTape, tape(false));
+}
+
+GAME_TEST(Issues, Issue2077) {
+    // Turning on the high resolution scene layers does not change where clicks hit monsters or panel buttons.
+    bool oldHires = engine->config->graphics.HighResolutionScene.value();
+    int oldWidth = engine->config->window.Width.value();
+    int oldHeight = engine->config->window.Height.value();
+    Sizei oldSize = window->size();
+    MM_AT_SCOPE_EXIT({
+        engine->config->graphics.HighResolutionScene.setValue(oldHires);
+        engine->config->window.Width.setValue(oldWidth);
+        engine->config->window.Height.setValue(oldHeight);
+        game.runGameRoutine([oldSize] {
+            window->resize(oldSize);
+            render->Reinitialize();
+        });
+    });
+
+    struct ModeResult {
+        std::vector<std::string> statusBar;
+        std::vector<int> screens;
+        std::vector<int> rng;
+        int damage = 0;
+    };
+    std::vector<ModeResult> results;
+
+    for (auto [width, height, hires] : {std::tuple(640, 480, false), std::tuple(1920, 1080, true)}) {
+        SCOPED_TRACE(fmt::format("window={}x{} high_resolution_scene={}", width, height, hires));
+        test.prepareForNextTest();
+        engine->config->graphics.HighResolutionScene.setValue(hires);
+        engine->config->window.Width.setValue(width);
+        engine->config->window.Height.setValue(height);
+        game.runGameRoutine([&] {
+            window->resize({width, height});
+            render->Reinitialize();
+        });
+        engine->config->debug.NoActors.setValue(true);
+        game.startNewGame();
+
+        auto statusTape = tapes.statusBar();
+        auto screenTape = tapes.screen();
+        auto rngTape = tapes.custom([] { return grng->peek(1024 * 1024); });
+        test.startTaping();
+
+        pParty->pCharacters[0]._some_attack_bonus = 100; // Melee hits almost always.
+        Actor *goblin = game.spawnMonster(pParty->pos + Vec3f(0, 200, 0), MONSTER_GOBLIN_A, SPAWN_DUMMY);
+        auto hpTape = actorTapes.hp(goblin->id);
+        game.pointMouseAtActor(goblin->id);
+        EXPECT_CONTAINS(statusTape, goblin->GetDisplayName());
+
+        game.pressAndReleaseButton(BUTTON_LEFT);
+        game.tick();
+        EXPECT_LT(hpTape.delta(), 0);
+        EXPECT_CONTAINS(statusTape, [&](std::string_view status) {
+            return status.find(" hits ") != std::string_view::npos && status.find(goblin->GetDisplayName()) != std::string_view::npos;
+        });
+
+        game.pressGuiButton("Game_Character3");
+        game.tick();
+        game.pressGuiButton("Game_CastSpell");
+        game.tick();
+        EXPECT_EQ(screenTape, tape(SCREEN_GAME, SCREEN_SPELL_BOOK));
+
+        ModeResult result;
+        for (const std::string &value : statusTape)
+            result.statusBar.push_back(value);
+        for (ScreenType value : screenTape)
+            result.screens.push_back(std::to_underlying(value));
+        for (int value : rngTape)
+            result.rng.push_back(value);
+        result.damage = -hpTape.delta();
+        results.push_back(std::move(result));
+    }
+
+    ASSERT_EQ(results.size(), 2);
+    EXPECT_EQ(results[0].statusBar, results[1].statusBar);
+    EXPECT_EQ(results[0].screens, results[1].screens);
+    EXPECT_EQ(results[0].rng, results[1].rng);
+    EXPECT_EQ(results[0].damage, results[1].damage);
 }
 
 GAME_TEST(Prs, Pr2083) {
