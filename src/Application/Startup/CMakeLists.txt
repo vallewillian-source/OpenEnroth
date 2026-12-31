@@ -32,6 +32,7 @@ target_link_libraries(application_startup
         library_platform_application
         library_environment_implementation
         library_logger
+        mods
         scripting
         utility)
 

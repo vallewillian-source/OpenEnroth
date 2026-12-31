@@ -24,6 +24,7 @@ class GameBindings;
 class OverlaySystem;
 class ScriptingSystem;
 class EngineController;
+class ModSystem;
 
 class GameStarter {
  public:
@@ -56,6 +57,7 @@ class GameStarter {
     LogStarter _logStarter;
     std::unique_ptr<Environment> _environment;
     std::shared_ptr<GameConfig> _config;
+    std::unique_ptr<ModSystem> _modSystem;
     std::unique_ptr<Platform> _platform;
     std::unique_ptr<PlatformApplication> _application;
     std::unique_ptr<Renderer> _renderer;

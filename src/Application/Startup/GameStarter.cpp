@@ -15,6 +15,7 @@
 #include "Engine/EngineGlobals.h"
 #include "Engine/EngineIocContainer.h"
 #include "Engine/Resources/EngineFileSystem.h"
+#include "Engine/Resources/ResourceManager.h"
 #include "Engine/Graphics/Renderer/RendererFactory.h"
 #include "Engine/Graphics/Renderer/Renderer.h"
 #include "Engine/Components/Trace/EngineTracePlayer.h"
@@ -39,6 +40,8 @@
 #include "Library/Platform/Interface/Platform.h"
 #include "Library/Platform/Null/NullPlatform.h"
 #include "Library/FileSystem/Memory/MemoryFileSystem.h"
+
+#include "Mods/ModSystem.h"
 
 #include "Scripting/AudioBindings.h"
 #include "Scripting/ConfigBindings.h"
@@ -81,6 +84,7 @@ void GameStarter::initialize() {
 
     // Init config.
     _config = std::make_shared<GameConfig>();
+    _modSystem = std::make_unique<ModSystem>(_config.get());
     if (ufs->exists(configName)) {
         _config->load(ufs->openForReading(configName).get());
         MM_INFO("Configuration file '{}' loaded!", ufs->displayPath(configName));
@@ -102,6 +106,7 @@ void GameStarter::initialize() {
 
     // Finish logger init now that we have user fs and know the desired log level.
     _logStarter.initialize(ufs, _options.logLevel ? *_options.logLevel : _config->debug.LogLevel.value());
+    _modSystem->load(ufs);
 
     // Resolve data path, create data fs.
     // TODO(captainurist): actually move datapath to config?
@@ -191,6 +196,7 @@ void GameStarter::initialize() {
     // Init engine.
     _engine = std::make_unique<Engine>(_config, *_overlaySystem);
     ::engine = _engine.get();
+    _engine->resources()->setBitmapOverride(_modSystem->bitmapOverride());
     _engine->Initialize();
 
     // Init game.
