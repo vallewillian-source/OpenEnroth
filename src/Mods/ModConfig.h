@@ -1,0 +1,25 @@
+#pragma once
+
+#include <string>
+
+#include "Library/Config/ConfigSection.h"
+#include "Library/Config/ConfigEntry.h"
+
+/**
+ * The `[mods]` config section.
+ *
+ * Registered by whoever owns the `Config` the game is started with. Nothing in `src/Mods`
+ * reads the game config itself, so this section is all the mods need from it.
+ */
+class ModConfig : public ConfigSection {
+ public:
+    explicit ModConfig(Config *config) : ConfigSection(config, "mods") {}
+
+    ConfigEntry<bool> AssetPacks = {this, "asset_packs", false,
+        "Enable the asset packs module, which replaces world textures with PNG files from mod packages. "
+        "Changes take effect after restarting the game."};
+
+    ConfigEntry<std::string> Packages = {this, "packages", "",
+        "Comma separated list of mod package folder names to load from the mods folder, in load order. "
+        "Only the listed packages are loaded. Changes take effect after restarting the game."};
+};
