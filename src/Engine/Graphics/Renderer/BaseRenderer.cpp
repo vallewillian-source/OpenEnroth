@@ -304,6 +304,8 @@ void BaseRenderer::updateRenderDimensions() {
         outputRender = outputPresent;
     }
 
+    frameLayout = FrameLayout::compute(outputRender, outputPresent, config->graphics.HighResolutionScene.value());
+
     // Set viewport from config values (inclusive TL/BR coordinates).
     int tlX = config->graphics.ViewPortX1.value(); // 8 in vanilla
     int tlY = config->graphics.ViewPortY1.value(); // 8 in vanilla

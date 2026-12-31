@@ -3,6 +3,7 @@
 #include <memory>
 #include <string>
 
+#include "FrameLayout.h"
 #include "Renderer.h"
 
 #include "Utility/Ptr.h"
@@ -43,6 +44,7 @@ class BaseRenderer : public Renderer {
  protected:
     Sizei outputRender = {0, 0};
     Sizei outputPresent = {0, 0};
+    FrameLayout frameLayout;
 
  private:
     void updateRenderDimensions();

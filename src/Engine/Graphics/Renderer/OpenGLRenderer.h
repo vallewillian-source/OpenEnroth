@@ -121,7 +121,10 @@ class OpenGLRenderer : public BaseRenderer {
     void _set_ortho_projection(bool gameviewport = false);
     void _set_ortho_modelview();
 
+    void drawInterfaceLayer(const Recti &targetRect);
+
     Recti clipRect;
+    bool _sceneTargetActive = false;
 
     OpenGLShader terrainshader;
     OpenGLShader outbuildshader;
