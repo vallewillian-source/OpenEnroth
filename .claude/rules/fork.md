@@ -7,7 +7,6 @@ Replaced rules:
 - **Labels:** Fork PRs use no labels. `🤖 Human Needed` and `🥺 Ready for Review` belong to upstream PRs only.
 - **Draft:** Fork PRs are opened ready for review, not as drafts.
 - **Review rounds:** Fork PRs do not run the subagent review rounds from `.claude/CLAUDE.md` (`code-review` and the review agents). The task flow handles review.
-- **PR body name line:** Fork PRs do not start with the agent-name line required upstream.
 
 Still in force:
 
