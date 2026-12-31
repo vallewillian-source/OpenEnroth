@@ -1,0 +1,52 @@
+#pragma once
+
+#include <memory>
+#include <vector>
+
+#include "ModConfig.h"
+#include "ModPackage.h"
+
+class AssetPackBitmaps;
+class BitmapOverride;
+class Config;
+class FileSystem;
+
+/**
+ * Entry point that the game uses to load mod packages and install their hooks.
+ *
+ * Constructing it registers the `[mods]` config section. Calling `load` after the config was read loads the configured
+ * asset packs, if enabled, and keeps the hooks they provide alive until this object is destroyed.
+ */
+class ModSystem {
+ public:
+    /**
+     * @param config                    Game config to register the `[mods]` section in.
+     */
+    explicit ModSystem(Config *config);
+    ~ModSystem();
+
+    /**
+     * Loads the packages configured in the `[mods]` section from the `mods` folder of `fs`.
+     *
+     * With the asset packs module disabled this only clears the previous state, without reading anything from `fs`.
+     * Any previous load result is replaced.
+     *
+     * @param fs                        File system that holds the `mods` folder. Must outlive this object.
+     */
+    void load(const FileSystem *fs);
+
+    /**
+     * @return                          Packages loaded by the last `load` call, in load order.
+     */
+    [[nodiscard]] const std::vector<ModPackage> &packages() const;
+
+    /**
+     * @return                          Hook that replaces world bitmaps, or null when there is nothing to replace.
+     */
+    [[nodiscard]] BitmapOverride *bitmapOverride() const;
+
+ private:
+    ModConfig _config;
+    std::vector<ModPackage> _packages;
+    std::unique_ptr<AssetPackBitmaps> _assetPackBitmaps;
+};
