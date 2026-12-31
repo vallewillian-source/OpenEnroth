@@ -37,6 +37,9 @@ tmp
 
 # Doxygen
 docs
+!/docs/
+/docs/*
+!/docs/mods/
 
 # Release
 dist
