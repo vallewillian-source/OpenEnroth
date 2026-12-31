@@ -114,6 +114,10 @@ void ResourceManager::open(float saturation, float lightness) {
     // but we can't use localization object here cause it's not yet initialized.
 }
 
+void ResourceManager::setBitmapOverride(BitmapOverride *bitmapOverride) {
+    _bitmapOverride = bitmapOverride;
+}
+
 Blob ResourceManager::eventsData(std::string_view filename) {
     return lod::decodeMaybeCompressed(_eventsLodReader.read(filename));
 }
@@ -162,6 +166,14 @@ RgbaImage ResourceManager::bitmap(std::string_view filename) {
         return {};
 
     std::string name = ascii::toLower(filename);
+    if (_bitmapOverride) {
+        RgbaImage replacement = _bitmapOverride->loadBitmap(name, image.image.size());
+        if (replacement) {
+            assert(replacement.size() == image.image.size());
+            desaturate(replacement.pixels());
+            return replacement;
+        }
+    }
     Palette palette = maskedPalette(image, valueOr(_masks.bitmaps, name));
     desaturate(palette.colors);
     if (std::ranges::all_of(palette.colors, _1 != 0, &Color::a))
