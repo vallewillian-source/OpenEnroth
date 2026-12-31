@@ -4,6 +4,7 @@
 #include <span>
 #include <string_view>
 
+#include "Engine/ModHooks/BitmapOverride.h"
 #include "Engine/Tables/ResourceMaskTable.h"
 
 #include "Utility/Memory/Blob.h"
@@ -33,6 +34,12 @@ class ResourceManager {
      * @param lightness                 Lightness multiplier for the bitmaps and palettes this class returns.
      */
     void open(float saturation = 1.0f, float lightness = 1.0f);
+
+    /**
+     * @param bitmapOverride            Replacement bitmap supplier or nullptr for the original bitmaps.
+     * The manager does not own it. The caller keeps it alive while installed.
+     */
+    void setBitmapOverride(BitmapOverride *bitmapOverride);
 
     Blob eventsData(std::string_view filename);
 
@@ -142,6 +149,7 @@ class ResourceManager {
     LodReader _bitmapsLodReader;
     LodReader _spritesLodReader;
     ResourceMaskTable _masks;
+    BitmapOverride *_bitmapOverride = nullptr;
     float _saturation = 1.0f;
     float _lightness = 1.0f;
     std::unique_ptr<TileGenerator> _tileGenerator;
