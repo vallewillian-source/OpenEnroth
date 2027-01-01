@@ -1325,7 +1325,7 @@ void ODM_ProcessPartyActions() {
                 pParty->pos.z - currentGroundLevel > 1000 &&
                 !pParty->FeatherFallActive() &&
                 !(pParty->uFlags & (PARTY_FLAG_LANDING | PARTY_FLAG_JUMPING))) { // falling scream
-                for (int i = 0; i < 4; ++i)
+                for (int i = 0; i < pParty->pCharacters.size(); ++i)
                     if (!pParty->pCharacters[i].wearsEnchantedItem(ITEM_ENCHANTMENT_OF_FEATHER_FALLING) &&
                         !pParty->pCharacters[i].wearsItem(ITEM_ARTIFACT_HERMES_SANDALS) &&
                         pParty->pCharacters[i].CanAct())

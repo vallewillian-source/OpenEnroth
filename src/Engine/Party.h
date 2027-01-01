@@ -9,6 +9,7 @@
 #include "Engine/Objects/Item.h"
 #include "Engine/Tables/NPCTable.h"
 #include "Engine/Objects/Character.h"
+#include "Engine/PartyMembers.h"
 #include "Engine/Timer.h"
 
 #include "Engine/Data/SoundEnums.h"
@@ -331,7 +332,7 @@ struct Party {
     PARTY_FLAGS_2 uFlags2 = {};
     PartyAlignment alignment = PartyAlignment_Neutral;
     IndexedArray<SpellBuff, PARTY_BUFF_FIRST, PARTY_BUFF_LAST> pPartyBuffs;
-    std::array<Character, 4> pCharacters;
+    PartyMembers pCharacters;
     std::array<NPCData, 2> pHirelings;
     std::array<NPCSacrificeStatus, 2> pHirelingsSacrifice;
     Item pPickedItem;
@@ -346,7 +347,7 @@ struct Party {
     // Keeps track of how many impulses have been applied to actors during armeggeddon
     // Stops actors being yeeted high in the air at high fps
     int armageddonForceCount = 0;
-    std::array<Duration, 4> pTurnBasedCharacterRecoveryTimes;
+    std::array<Duration, PartyMembers::CAPACITY> pTurnBasedCharacterRecoveryTimes;
     IndexedArray<int, HOUSE_FIRST_SHOP, HOUSE_LAST_SHOP> InTheShopFlags;
     int uFine = 0;
     float TorchLightLastIntensity = 0.0f;
@@ -357,7 +358,7 @@ struct Party {
     SpeechId _delayedReactionSpeech = SPEECH_NONE;
     int _delayedReactionCharacterId = -1;
 
-    std::array<bool, 4> playerAlreadyPicked = {{}}; // Was at offset 0xAE3368 in vanilla, we moved it into Party in OE.
+    std::array<bool, PartyMembers::CAPACITY> playerAlreadyPicked = {{}}; // Was at offset 0xAE3368 in vanilla, we moved it into Party in OE.
 
     /**
      * @return                          0-based index of the active character. Asserts that there is one, so check

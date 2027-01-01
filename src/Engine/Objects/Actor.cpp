@@ -2892,7 +2892,7 @@ int Actor::DamageMonsterFromParty(Pid a1, unsigned int uActorID_Monster, const V
     }
     if (a1.type() != OBJECT_Character) return 0;
 
-    assert(a1.id() < 4);
+    assert(a1.id() < pParty->pCharacters.size());
     Character *character = &pParty->pCharacters[a1.id()];
     pMonster = &pActors[uActorID_Monster];
     if (pMonster->IsNotAlive()) return 0;

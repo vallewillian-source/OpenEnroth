@@ -230,8 +230,10 @@ void Party::switchToNextActiveCharacter() {
         return;
     }
 
-    if (playerAlreadyPicked[0] && playerAlreadyPicked[1] &&
-        playerAlreadyPicked[2] && playerAlreadyPicked[3])
+    bool allPicked = true;
+    for (int i = 0; i < this->pCharacters.size(); i++)
+        allPicked = allPicked && playerAlreadyPicked[i];
+    if (allPicked)
         playerAlreadyPicked.fill(false);
 
     for (int i = 0; i < this->pCharacters.size(); i++) {
@@ -375,6 +377,32 @@ unsigned int Party::fame() {
         UINT_MAX); // min wasn't present, but could be incorrect without it
 }
 
+/**
+ * Sets up the placeholder fifth campaign member with an MM7 face and class.
+ */
+static void initDefaultFifthCharacter(Character *character) {
+    character->name = "Tomas";
+    character->classType = CLASS_PALADIN;
+    character->uLevel = 1;
+    character->experience = 251;
+    character->uBirthYear = 1147;
+    character->uPrevFace = 0;
+    character->uCurrentFace = 0;
+    character->uPrevVoiceID = 0;
+    character->uVoiceID = 0;
+    character->uSex = character->GetSexByVoice();
+    character->SetInitialStats();
+    character->pActiveSkills.fill(CombinedSkillValue());
+    character->pActiveSkills[SKILL_CLUB] = CombinedSkillValue::novice();
+    character->pActiveSkills[SKILL_MISC] = CombinedSkillValue::novice();
+    character->pActiveSkills[SKILL_SWORD] = CombinedSkillValue::novice();
+    character->pActiveSkills[SKILL_BOW] = CombinedSkillValue::novice();
+    character->pActiveSkills[SKILL_LEATHER] = CombinedSkillValue::novice();
+    character->pActiveSkills[SKILL_SHIELD] = CombinedSkillValue::novice();
+    character->health = character->GetMaxHealth();
+    character->mana = character->GetMaxMana();
+}
+
 void Party::createDefaultParty() {
     pHireling1Name[0] = 0;
     pHireling2Name[0] = 0;
@@ -450,6 +478,9 @@ void Party::createDefaultParty() {
     this->pCharacters[3].pActiveSkills[SKILL_FIRE] = CombinedSkillValue::novice();
     this->pCharacters[3].pActiveSkills[SKILL_STAFF] = CombinedSkillValue::novice();
 
+    if (this->pCharacters.size() > 4)
+        initDefaultFifthCharacter(&this->pCharacters[4]);
+
     for (Character &pCharacter : pCharacters) {
         if (pCharacter.classType == CLASS_KNIGHT)
             pCharacter.sResMagicBase = 10;
@@ -518,6 +549,9 @@ void Party::Reset() {
     pCharacters[3].SetInitialStats();
     pCharacters[3].uSex = pCharacters[3].GetSexByVoice();
     pCharacters[3].name = localization->str(LSTR_NAME_ALEXIS);
+
+    if (pCharacters.size() > 4)
+        initDefaultFifthCharacter(&pCharacters[4]);
 
     for (Character &player : this->pCharacters) {
         player.timeToRecovery = 0_ticks;

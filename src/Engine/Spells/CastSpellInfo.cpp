@@ -2899,7 +2899,7 @@ void pushSpellOrRangedAttack(SpellId spell,
         return;
 
     CombinedSkillValue checkSkill = skill_value;
-    assert(casterIndex >= 0 && casterIndex < 4);
+    assert(casterIndex >= 0 && casterIndex < pParty->pCharacters.size());
     Character *character = &pParty->pCharacters[casterIndex];
     if (!(flags & ON_CAST_TargetIsParty)) {
         switch (spell) {

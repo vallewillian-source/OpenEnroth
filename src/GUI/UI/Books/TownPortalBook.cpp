@@ -170,6 +170,7 @@ void GUIWindow_TownPortalBook::clickTown(int townId) {
     assert(_casterPid.type() == OBJECT_Character);
 
     int casterId = _casterPid.id();
+    assert(casterId >= 0 && casterId < pParty->pCharacters.size() + static_cast<int>(pParty->pHirelings.size()));
     if (casterId < pParty->pCharacters.size()) {
         // Town portal cast by character
         Mastery mastery;

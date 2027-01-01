@@ -11,6 +11,7 @@
 #include "Engine/Evt/EvtInstruction.h"
 #include "Engine/Evt/EvtVariables.h"
 #include "Engine/Evt/Processor.h"
+#include "Engine/ModHooks/CampaignRules.h"
 #include "Engine/Party.h"
 #include "Engine/Graphics/Indoor.h"
 #include "Engine/Graphics/Outdoor.h"
@@ -105,14 +106,17 @@ static tl::generator<Character &> iterateCharacters(EvtTargetCharacter who, Rand
         if (pParty->hasActiveCharacter()) {
             co_yield pParty->activeCharacter();
         } else {
-            co_yield pParty->pCharacters[rng->random(4)]; // Nobody is active while all four characters recover.
+            // Nobody is active while every character recovers.
+            int count = campaignRules().enabled() ? pParty->pCharacters.size() : 4;
+            co_yield pParty->pCharacters[rng->random(count)];
         }
     } else if (who == CHOOSE_PARTY) {
         for (Character &player : pParty->pCharacters)
             co_yield player;
     } else {
         assert(who == CHOOSE_RANDOM);
-        co_yield pParty->pCharacters[rng->random(4)];
+        int count = campaignRules().enabled() ? pParty->pCharacters.size() : 4;
+        co_yield pParty->pCharacters[rng->random(count)];
     }
 }
 

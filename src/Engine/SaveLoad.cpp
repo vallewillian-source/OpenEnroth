@@ -10,6 +10,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/EngineGlobals.h"
+#include "Engine/ModHooks/CampaignRules.h"
 #include "Engine/PartyPlacement.h"
 #include "Engine/Resources/EngineFileSystem.h"
 #include "Engine/Resources/LOD.h"
@@ -54,7 +55,14 @@ bool loadGame(std::string_view fileName) {
     SaveGame state;
     try {
         // Blob::copy below detaches from the underlying file so subsequent saves to the same path are not blocked.
-        deserialize(Blob::copy(ufs->read(fmt::format("saves/{}", fileName))), &state, tags::via<SaveGame_MM7>);
+        Blob saveData = Blob::copy(ufs->read(fmt::format("saves/{}", fileName)));
+        bool campaignSave = isCampaignSave(saveData);
+        if (campaignSave != campaignRules().enabled()) {
+            if (campaignSave)
+                throw Exception("Save '{}' belongs to the 1567 campaign, enable [mods] campaign_1567 to load it", fileName);
+            throw Exception("Save '{}' was made without the 1567 campaign and cannot be loaded with it", fileName);
+        }
+        deserialize(saveData, &state, tags::via<SaveGame_MM7>);
         if (!pGames_LOD->exists(state.header.locationName))
             throw Exception("Map '{}' doesn't exist", state.header.locationName);
     } catch (const std::exception &e) {

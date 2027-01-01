@@ -8,6 +8,8 @@
 
 class AssetPackBitmaps;
 class BitmapOverride;
+class Campaign1567Rules;
+class CampaignRules;
 class Config;
 class FileSystem;
 class ModelPackages;
@@ -52,9 +54,15 @@ class ModSystem {
      */
     [[nodiscard]] StaticModelSource *staticModelSource() const;
 
+    /**
+     * @return                          Campaign profile when `[mods] campaign_1567` is on, or null for MM7 behavior.
+     */
+    [[nodiscard]] const CampaignRules *campaignRules() const;
+
  private:
     ModConfig _config;
     std::vector<ModPackage> _packages;
     std::unique_ptr<AssetPackBitmaps> _assetPackBitmaps;
+    std::unique_ptr<Campaign1567Rules> _campaign1567;
     std::unique_ptr<ModelPackages> _modelPackages;
 };

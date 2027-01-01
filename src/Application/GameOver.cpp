@@ -70,7 +70,7 @@ std::unique_ptr<GraphicsImage> CreateWinnerCertificate() {
     );
     uint64_t v23 = 0ull;
     int v20 = 0;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < pParty->pCharacters.size(); i++) {
         GUIWindow::DrawTitleText(
             pFont.get(), 1,
             i * (pFont->GetHeight() - 2) + pFont->GetHeight() + 46,
