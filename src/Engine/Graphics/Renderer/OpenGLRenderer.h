@@ -172,6 +172,9 @@ class OpenGLRenderer : public BaseRenderer {
     bool _sceneTargetActive = false;
     bool _sceneBegunThisFrame = false;
     bool _pausedWorld = false;
+    bool _lastFrameSceneBegun = false;
+    bool _lastFramePausedWorld = false;
+    bool _panelsLayerUsed = false;
 
     OpenGLShader terrainshader;
     OpenGLShader outbuildshader;

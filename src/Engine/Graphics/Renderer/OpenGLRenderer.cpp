@@ -408,9 +408,10 @@ void OpenGLRenderer::ClearHudLayers() {
     glDisable(GL_SCISSOR_TEST);
     glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
 
-    if (panelsFramebuffer) {
+    if (panelsFramebuffer && _panelsLayerUsed) {
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, panelsFramebuffer);
         glClear(GL_COLOR_BUFFER_BIT);
+        _panelsLayerUsed = false;
     }
     if (framebuffer) {
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffer);
@@ -967,8 +968,11 @@ RgbaImage OpenGLRenderer::MakeFullScreenshot() {
     glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tempTexture, 0);
     GL_Check_Framebuffer(__FUNCTION__);
 
+    bool sceneBegun = _lastFrameSceneBegun;
+    bool pausedWorld = _lastFramePausedWorld;
+
     glDisable(GL_SCISSOR_TEST);
-    if (frameLayout.fullscreenHud && !_sceneBegunThisFrame) {
+    if (frameLayout.fullscreenHud && !sceneBegun) {
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
     } else {
@@ -981,16 +985,16 @@ RgbaImage OpenGLRenderer::MakeFullScreenshot() {
     glDisable(GL_CULL_FACE);
     glEnable(GL_BLEND);
     if (frameLayout.fullscreenHud) {
-        if (!_sceneBegunThisFrame) {
+        if (!sceneBegun) {
             Sizei interfaceSize = interfaceLayerSize();
             drawTextureLayer(framebufferTextures[0], interfaceSize, classicInterfaceSource(), frameLayout.presentRect);
         } else {
-            if (_pausedWorld) {
+            if (pausedWorld) {
                 drawDarkOverlay(0.5f);
                 glDisable(GL_DEPTH_TEST);
                 glDisable(GL_CULL_FACE);
             }
-            if (panelsTexture)
+            if (panelsTexture && _panelsLayerUsed)
                 drawTextureLayer(panelsTexture, sceneSize, Rectf(0.0f, 0.0f, sceneSize.w, sceneSize.h), Recti(Pointi(0, 0), sceneSize));
             drawTextureLayer(framebufferTextures[0], interfaceLayerSize(), fullscreenInterfaceSource(), Recti(Pointi(0, 0), sceneSize));
         }
@@ -2592,6 +2596,9 @@ void OpenGLRenderer::drawDarkOverlay(float alpha) {
 }
 
 void OpenGLRenderer::flushAndScale() {
+    _lastFrameSceneBegun = _sceneBegunThisFrame;
+    _lastFramePausedWorld = _pausedWorld;
+
     // flush any undrawn items
     DrawTwodVerts();
     EndLines2D();
@@ -2625,7 +2632,7 @@ void OpenGLRenderer::flushAndScale() {
             _sceneTargetActive = false;
             if (_pausedWorld)
                 drawDarkOverlay(0.5f);
-            if (panelsTexture)
+            if (panelsTexture && _panelsLayerUsed)
                 drawTextureLayer(panelsTexture, outputPresent, Rectf(0.0f, 0.0f, outputPresent.w, outputPresent.h), Recti(Pointi(0, 0), outputPresent));
             drawTextureLayer(framebufferTextures[0], interfaceLayerSize(), fullscreenInterfaceSource(), Recti(Pointi(0, 0), outputPresent));
         } else {
@@ -3895,6 +3902,7 @@ bool OpenGLRenderer::Reinitialize(bool firstInit) {
     _sceneTargetActive = false;
     _sceneBegunThisFrame = false;
     _pausedWorld = false;
+    _panelsLayerUsed = false;
 
     // PostInitialization();
 

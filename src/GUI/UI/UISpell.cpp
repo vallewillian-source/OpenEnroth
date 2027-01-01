@@ -6,6 +6,7 @@
 #include "Engine/Party.h"
 #include "Engine/mm7_data.h"
 #include "Engine/Graphics/Image.h"
+#include "Engine/Graphics/Renderer/Renderer.h"
 #include "Engine/Timer.h"
 
 #include "Io/Mouse.h"
@@ -37,18 +38,21 @@ TargetedSpellUI_Character::TargetedSpellUI_Character(Pointi position, Sizei dime
 
 TargetedSpellUI_Actor::TargetedSpellUI_Actor(Pointi position, Sizei dimensions, CastSpellInfo *spellInfo, std::string_view hint)
     : TargetedSpellUI(WINDOW_CAST_SPELL, position, dimensions, spellInfo, hint) {
-    CreateButton(pViewport.topLeft(), pViewport.size(), BUTTON_TYPE_NORMAL, 0, UIMSG_CastSpell_TargetActor, 0);
+    Recti targetArea = render->isFullscreenHud() ? pViewport : pClassicPageRect;
+    CreateButton(targetArea.topLeft(), targetArea.size(), BUTTON_TYPE_NORMAL, 0, UIMSG_CastSpell_TargetActor, 0);
 }
 
 TargetedSpellUI_ActorOrCharacter::TargetedSpellUI_ActorOrCharacter(Pointi position, Sizei dimensions, CastSpellInfo *spellInfo, std::string_view hint)
     : TargetedSpellUI(WINDOW_CAST_SPELL, position, dimensions, spellInfo, hint) {
     CreateButtonsTargetCharacters();
-    CreateButton(pViewport.topLeft(), pViewport.size(), BUTTON_TYPE_NORMAL, 0, UIMSG_CastSpell_TargetActorBuff, 0);
+    Recti targetArea = render->isFullscreenHud() ? pViewport : pClassicPageRect;
+    CreateButton(targetArea.topLeft(), targetArea.size(), BUTTON_TYPE_NORMAL, 0, UIMSG_CastSpell_TargetActorBuff, 0);
 }
 
 TargetedSpellUI_Telekinesis::TargetedSpellUI_Telekinesis(Pointi position, Sizei dimensions, CastSpellInfo *spellInfo, std::string_view hint)
     : TargetedSpellUI(WINDOW_CAST_SPELL, position, dimensions, spellInfo, hint) {
-    CreateButton(pViewport.topLeft(), pViewport.size(), BUTTON_TYPE_NORMAL, 0, UIMSG_CastSpell_Telekinesis, 0);
+    Recti targetArea = render->isFullscreenHud() ? pViewport : pClassicPageRect;
+    CreateButton(targetArea.topLeft(), targetArea.size(), BUTTON_TYPE_NORMAL, 0, UIMSG_CastSpell_Telekinesis, 0);
 }
 
 void TargetedSpellUI::CreateButtonsTargetCharacters() {

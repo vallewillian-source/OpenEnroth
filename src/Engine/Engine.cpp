@@ -233,6 +233,7 @@ void Engine::DrawGUI() {
 
     if (fullscreenGameplay) {
         GameUI_DrawRightPanelItems();
+        _statusBar->drawText();
     } else {
         GameUI_DrawRightPanelFrames();
         _statusBar->draw();

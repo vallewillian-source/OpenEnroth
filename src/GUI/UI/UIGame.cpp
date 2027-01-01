@@ -754,6 +754,28 @@ void GameUI_DrawRightPanelFrames() {
     // render->Present();
 }
 
+static bool isOverVisibleGameControl(Pointi mousePos) {
+    if (lWindowList.empty())
+        return false;
+
+    GUIWindow *win = lWindowList.back();
+    if (!win->Contains(mousePos.x, mousePos.y))
+        return false;
+
+    for (GUIButton *button : win->vButtons) {
+        if (button->id == "Game_Viewport" || button->msg == UIMSG_ClickZoomInBtn || button->msg == UIMSG_ClickZoomOutBtn ||
+            (button->msg == UIMSG_0 && button->uData == UIMSG_ShowStatus_DateTime))
+            continue; // The world viewport and hidden minimap controls let the world hover through.
+        if (button->uButtonType == BUTTON_TYPE_CHARACTER) {
+            if (button->containsOval(mousePos))
+                return true;
+        } else if (button->Contains(mousePos)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void GameUI_WritePointedObjectStatusString() {
     int requiredSkillpoints;
     UIMessageType pMessageType1;
@@ -787,8 +809,9 @@ void GameUI_WritePointedObjectStatusString() {
     };
 
     if (current_screen_type == SCREEN_GAME) {
-        bool fullscreenWorld = render->isFullscreenHud();
-        bool inClassicWorldBounds = pX <= (renDims.w - 1) * 0.73125 && pY <= (renDims.h - 1) * 0.73125;
+        bool fullscreenHud = render->isFullscreenHud();
+        bool fullscreenWorld = fullscreenHud && !isOverVisibleGameControl(mousePos);
+        bool inClassicWorldBounds = !fullscreenHud && pX <= (renDims.w - 1) * 0.73125 && pY <= (renDims.h - 1) * 0.73125;
         if (fullscreenWorld || inClassicWorldBounds) {
             if (!fullscreenWorld && !pClassicPageRect.contains(Pointi(pX, pY))) {
                 if (uLastPointedObjectID)
@@ -1012,6 +1035,10 @@ void GameUI_WritePointedObjectStatusString() {
         if (win->Contains(pX, pY)) {
             // TODO(pskelton): this looks duplicated extract
             for (GUIButton *pButton : win->vButtons) {
+                if (render->isFullscreenHud() && current_screen_type == SCREEN_GAME &&
+                    (pButton->msg == UIMSG_ClickZoomInBtn || pButton->msg == UIMSG_ClickZoomOutBtn ||
+                     (pButton->msg == UIMSG_0 && pButton->uData == UIMSG_ShowStatus_DateTime)))
+                    continue;
                 switch (pButton->uButtonType) {
                     case BUTTON_TYPE_NORMAL:
                         if (pButton->Contains(mousePos)) {
