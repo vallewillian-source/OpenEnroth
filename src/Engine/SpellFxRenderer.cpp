@@ -14,6 +14,7 @@
 #include "Engine/Graphics/ParticleEngine.h"
 #include "Engine/Graphics/Sprites.h"
 #include "Engine/Graphics/Viewport.h"
+#include "Engine/mm7_data.h"
 #include "Engine/Graphics/Renderer/Renderer.h"
 
 #include "Engine/Objects/Actor.h"
@@ -1226,7 +1227,7 @@ void SpellFxRenderer::resetPlayerBuffAnims() {
 
 //----- (004A902A) --------------------------------------------------------
 void SpellFxRenderer::DrawPlayerBuffAnims() {
-    for (unsigned i = 0; i < 4; ++i) {
+    for (int i = 0; i < pParty->pCharacters.size(); ++i) {
         PlayerBuffAnim *buff = &pCharacterBuffs[i];
         if (!buff->bRender) continue;
 
@@ -1237,7 +1238,7 @@ void SpellFxRenderer::DrawPlayerBuffAnims() {
         }
 
         std::shared_ptr<GraphicsImage> icon = pIconsFrameTable->animationFrame(buff->uSpellIconID, buff->uSpellAnimTimeElapsed);
-        render->DrawQuad2D(icon, {pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing[i], 385});
+        render->DrawQuad2D(icon, {playerPortraitX(i), 385});
     }
 }
 

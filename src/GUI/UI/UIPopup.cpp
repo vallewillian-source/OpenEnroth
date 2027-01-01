@@ -1648,9 +1648,9 @@ void GameUI_CharacterQuickRecord_Draw(Recti window, int characterIndex) {
     GUIWindow::DrawMessageBox(window, "");
 
     if (player->IsEradicated()) {
-        v13 = game_ui_player_face_eradicated;
+        v13 = game_ui_player_face_eradicated[characterIndex];
     } else if (player->IsDead()) {
-        v13 = game_ui_player_face_dead;
+        v13 = game_ui_player_face_dead[characterIndex];
     } else {
         int faceTextureIndex = 1;
         if (player->portrait == PORTRAIT_TALK) {

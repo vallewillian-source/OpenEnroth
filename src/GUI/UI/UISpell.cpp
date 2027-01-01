@@ -3,6 +3,8 @@
 #include <cassert>
 
 #include "Engine/Engine.h"
+#include "Engine/Party.h"
+#include "Engine/mm7_data.h"
 #include "Engine/Graphics/Image.h"
 #include "Engine/Timer.h"
 
@@ -58,4 +60,7 @@ void TargetedSpellUI::CreateButtonsTargetCharacters() {
     CreateButton("CastSpell_Character2", {129, 386}, {71, 71}, BUTTON_TYPE_CHARACTER, 0, UIMSG_CastSpell_TargetCharacter, 1, INPUT_ACTION_SELECT_CHAR_2);
     CreateButton("CastSpell_Character3", {244, 386}, {71, 71}, BUTTON_TYPE_CHARACTER, 0, UIMSG_CastSpell_TargetCharacter, 2, INPUT_ACTION_SELECT_CHAR_3);
     CreateButton("CastSpell_Character4", {354, 386}, {71, 71}, BUTTON_TYPE_CHARACTER, 0, UIMSG_CastSpell_TargetCharacter, 3, INPUT_ACTION_SELECT_CHAR_4);
+    if (pParty->pCharacters.size() > 4) {
+        CreateButton("CastSpell_Character5", {2, 386}, {71, 71}, BUTTON_TYPE_CHARACTER, 0, UIMSG_CastSpell_TargetCharacter, 4, INPUT_ACTION_SELECT_CHAR_5);
+    }
 }

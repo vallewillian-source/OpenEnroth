@@ -20,6 +20,7 @@
 #include "Engine/Random/Random.h"
 #include "Engine/Objects/CharacterEnums.h"
 #include "Engine/Objects/CharacterEnumFunctions.h"
+#include "Engine/ModHooks/CampaignRules.h"
 #include "Engine/Party.h"
 #include "Engine/PriceCalculator.h"
 #include "Engine/EngineIocContainer.h"
@@ -394,20 +395,26 @@ GUIButton *GUIWindow::CreateButton(std::string id, Pointi position, Sizei dimens
 }
 
 void GUIWindow::CreateCharacterButtons() {
-    CreateButton("Game_Character1", { 29, 383 }, { 63, 81 }, BUTTON_TYPE_CHARACTER, UIMSG_ShowStatus_Player, UIMSG_SelectCharacter, 0, INPUT_ACTION_SELECT_CHAR_1); // buttons for portraits
-    CreateButton("Game_Character2", { 145, 383 }, { 63, 81 }, BUTTON_TYPE_CHARACTER, UIMSG_ShowStatus_Player, UIMSG_SelectCharacter, 1, INPUT_ACTION_SELECT_CHAR_2);
-    CreateButton("Game_Character3", { 260, 383 }, { 63, 81 }, BUTTON_TYPE_CHARACTER, UIMSG_ShowStatus_Player, UIMSG_SelectCharacter, 2, INPUT_ACTION_SELECT_CHAR_3);
-    CreateButton("Game_Character4", { 375, 383 }, { 63, 81 }, BUTTON_TYPE_CHARACTER, UIMSG_ShowStatus_Player, UIMSG_SelectCharacter, 3, INPUT_ACTION_SELECT_CHAR_4);
+    static constexpr std::array<int, PartyMembers::CAPACITY> characterButtonX5 = {{15, 107, 199, 291, 383}};
+    static constexpr std::array<int, 4> characterButtonX4 = {{29, 145, 260, 375}};
+    static constexpr std::array<InputAction, PartyMembers::CAPACITY> characterActions = {{
+        INPUT_ACTION_SELECT_CHAR_1, INPUT_ACTION_SELECT_CHAR_2, INPUT_ACTION_SELECT_CHAR_3,
+        INPUT_ACTION_SELECT_CHAR_4, INPUT_ACTION_SELECT_CHAR_5
+    }};
+    bool party5 = pParty->pCharacters.size() > 4;
+    for (int i = 0; i < pParty->pCharacters.size(); ++i) {
+        int x = party5 ? characterButtonX5[i] : characterButtonX4[i];
+        CreateButton(fmt::format("Game_Character{}", i + 1), { x, 383 }, { 63, 81 }, BUTTON_TYPE_CHARACTER, UIMSG_ShowStatus_Player, UIMSG_SelectCharacter, i, characterActions[i]);
+    }
 
-    CreateButton({ pHealthBarPos[0], pHealthManaBarYPos }, { 5, 49 }, BUTTON_TYPE_NORMAL, UIMSG_ShowStatus_ManaHP, UIMSG_0, 1); // buttons for HP
-    CreateButton({ pHealthBarPos[1], pHealthManaBarYPos }, { 5, 49 }, BUTTON_TYPE_NORMAL, UIMSG_ShowStatus_ManaHP, UIMSG_0, 2);
-    CreateButton({ pHealthBarPos[2], pHealthManaBarYPos }, { 5, 49 }, BUTTON_TYPE_NORMAL, UIMSG_ShowStatus_ManaHP, UIMSG_0, 3);
-    CreateButton({ pHealthBarPos[3], pHealthManaBarYPos }, { 5, 49 }, BUTTON_TYPE_NORMAL, UIMSG_ShowStatus_ManaHP, UIMSG_0, 4);
-
-    CreateButton({ pManaBarPos[0], pHealthManaBarYPos }, { 5, 49 }, BUTTON_TYPE_NORMAL, UIMSG_ShowStatus_ManaHP, UIMSG_0, 1); // buttons for SP
-    CreateButton({ pManaBarPos[1], pHealthManaBarYPos }, { 5, 49 }, BUTTON_TYPE_NORMAL, UIMSG_ShowStatus_ManaHP, UIMSG_0, 2);
-    CreateButton({ pManaBarPos[2], pHealthManaBarYPos }, { 5, 49 }, BUTTON_TYPE_NORMAL, UIMSG_ShowStatus_ManaHP, UIMSG_0, 3);
-    CreateButton({ pManaBarPos[3], pHealthManaBarYPos }, { 5, 49 }, BUTTON_TYPE_NORMAL, UIMSG_ShowStatus_ManaHP, UIMSG_0, 4);
+    for (int i = 0; i < pParty->pCharacters.size(); ++i) {
+        int x = party5 ? pHealthBarPos5[i] : pHealthBarPos[i];
+        CreateButton({ x, pHealthManaBarYPos }, { 5, 49 }, BUTTON_TYPE_NORMAL, UIMSG_ShowStatus_ManaHP, UIMSG_0, i + 1); // buttons for HP
+    }
+    for (int i = 0; i < pParty->pCharacters.size(); ++i) {
+        int x = party5 ? pManaBarPos5[i] : pManaBarPos[i];
+        CreateButton({ x, pHealthManaBarYPos }, { 5, 49 }, BUTTON_TYPE_NORMAL, UIMSG_ShowStatus_ManaHP, UIMSG_0, i + 1); // buttons for SP
+    }
 }
 
 bool GUIWindow::Contains(unsigned int x, unsigned int y) {
@@ -576,7 +583,7 @@ void SetUserInterface(PartyAlignment align) {
 
     if (align == PartyAlignment::PartyAlignment_Evil) {
         game_ui_rightframe = assets->getIcon("ib-r-C.pcx");
-        game_ui_bottomframe = assets->getIcon("ib-b-C.pcx");
+        game_ui_bottomframe = assets->getIcon(campaignRules().enabled() ? "ib-b5-c.pcx" : "ib-b-C.pcx");
         game_ui_topframe = assets->getIcon("ib-t-C.pcx");
         game_ui_leftframe = assets->getIcon("ib-l-C.pcx");
         game_ui_statusbar = assets->getIcon("IB-Foot-c.pcx");
@@ -625,7 +632,7 @@ void SetUserInterface(PartyAlignment align) {
         uGameUIFontShadow = colorTable.Diesel;
     } else if (align == PartyAlignment::PartyAlignment_Neutral) {
         game_ui_rightframe = assets->getIcon("ib-r-A.pcx");
-        game_ui_bottomframe = assets->getIcon("ib-b-A.pcx");
+        game_ui_bottomframe = assets->getIcon(campaignRules().enabled() ? "ib-b5-a.pcx" : "ib-b-A.pcx");
         game_ui_topframe = assets->getIcon("ib-t-A.pcx");
         game_ui_leftframe = assets->getIcon("ib-l-A.pcx");
         game_ui_statusbar = assets->getIcon("IB-Foot-a.pcx");
@@ -674,7 +681,7 @@ void SetUserInterface(PartyAlignment align) {
         uGameUIFontShadow = colorTable.StarkWhite;
     } else if (align == PartyAlignment::PartyAlignment_Good) {
         game_ui_rightframe = assets->getIcon("ib-r-B.pcx");
-        game_ui_bottomframe = assets->getIcon("ib-b-B.pcx");
+        game_ui_bottomframe = assets->getIcon(campaignRules().enabled() ? "ib-b5-b.pcx" : "ib-b-B.pcx");
         game_ui_topframe = assets->getIcon("ib-t-B.pcx");
         game_ui_leftframe = assets->getIcon("ib-l-B.pcx");
         game_ui_statusbar = assets->getIcon("IB-Foot-b.pcx");
