@@ -1,6 +1,7 @@
 #include "MapBookWidget.h"
 
 #include <bit>
+#include <cmath>
 #include <cstdlib>
 #include <memory>
 #include <string>
@@ -30,22 +31,15 @@ void DrawBook_Map_sub(int tl_x, int tl_y, int br_x, int br_y) {
 
     Vec2f center(viewparams->sViewCenterX, viewparams->sViewCenterY);
 
-    if (viewparams->uMapBookMapZoom == 384)
+    bool largeOutdoorMap = uCurrentlyLoadedLevelType != LEVEL_INDOOR && pOutdoor->pTerrain.isLargeMap();
+    float mapWorldSpan = largeOutdoorMap ? 2.0f * pOutdoor->pTerrain.mapHalfExtent() : 65536.0f;
+
+    if (viewparams->uMapBookMapZoom == 384 && !largeOutdoorMap)
         center = Vec2f(viewparams->indoor_center_x, viewparams->indoor_center_y);
 
     if (uCurrentlyLoadedLevelType != LEVEL_INDOOR) { // outdoors
         int screenWidth = br_x - tl_x + 1;
         int screenHeight = br_y - tl_y + 1;
-
-        int loc_power = std::countr_zero(static_cast<unsigned int>(viewparams->location_minimap->width()));
-        int scale_increment = (1 << (loc_power + 16)) / viewparams->uMapBookMapZoom;
-        double MapSizeScale = (double)(1 << (16 - loc_power));
-        int stepX_r_resets =
-            (unsigned int)(int64_t)
-            ((double)(center.x - maxPartyAxisDistance / (viewparams->uMapBookMapZoom / 384) + 32768) / MapSizeScale) << 16;
-        int stepY_r = (int)(int64_t)
-            ((double)(-center.y - maxPartyAxisDistance / (viewparams->uMapBookMapZoom / 384) + 32768) / MapSizeScale) << 16;
-        int scaled_posY = stepY_r >> 16;
 
         // TODO(captainurist): function-local static that owns a texture, make it a member.
         static std::unique_ptr<GraphicsImage> minimaptemp;
@@ -58,7 +52,49 @@ void DrawBook_Map_sub(int tl_x, int tl_y, int br_x, int br_y) {
         // nearest neiborhood scaling
         // if (texture8_data)
         // TODO(pskelton): stretch texture dont scale it
-        {
+        if (largeOutdoorMap) {
+            Sizei imageSize = viewparams->location_minimap->size();
+            double worldPerScreenPixel = mapWorldSpan / viewparams->uMapBookMapZoom;
+            int centerX = screenCenter.x - tl_x;
+            int centerY = screenCenter.y - tl_y;
+            for (int i = 0; i < screenHeight; ++i) {
+                double worldY = center.y - (i - centerY) * worldPerScreenPixel;
+                for (int j = 0; j < screenWidth; ++j) {
+                    double worldX = center.x + (j - centerX) * worldPerScreenPixel;
+                    Vec2f imagePos = pOutdoor->pTerrain.mapImagePosByWorldPos(Vec3f(worldX, worldY, 0.0f), imageSize);
+                    int imageX = static_cast<int>(std::floor(imagePos.x));
+                    int imageY = static_cast<int>(std::floor(imagePos.y));
+                    if (imageX < 0 || imageX >= textr_width || imageY < 0 || imageY >= imageSize.h) {
+                        minitempix[j + i * screenWidth] = colorTable.Black;
+                        continue;
+                    }
+                    Pointi revealCell = pOutdoor->revealCellByWorldPos(Vec3f(worldX, worldY, 0.0f));
+                    if (!pOutdoor->IsMapCellFullyRevealed(revealCell.x, revealCell.y)) {
+                        if (pOutdoor->IsMapCellPartiallyRevealed(revealCell.x, revealCell.y)) {
+                            if (!((i + screenCenter.x + j) % 2)) {
+                                minitempix[j + i * screenWidth] = colorTable.GrayBlack;
+                            } else {
+                                minitempix[j + i * screenWidth] = minimap_pixels[imageX + imageY * textr_width];
+                            }
+                        } else {
+                            minitempix[j + i * screenWidth] = colorTable.Black;
+                        }
+                    } else {
+                        minitempix[j + i * screenWidth] = minimap_pixels[imageX + imageY * textr_width];
+                    }
+                }
+            }
+        } else {
+            int loc_power = std::countr_zero(static_cast<unsigned int>(viewparams->location_minimap->width()));
+            int scale_increment = (1 << (loc_power + 16)) / viewparams->uMapBookMapZoom;
+            double MapSizeScale = (double)(1 << (16 - loc_power));
+            int stepX_r_resets =
+                (unsigned int)(int64_t)
+                ((double)(center.x - maxPartyAxisDistance / (viewparams->uMapBookMapZoom / 384) + 32768) / MapSizeScale) << 16;
+            int stepY_r = (int)(int64_t)
+                ((double)(-center.y - maxPartyAxisDistance / (viewparams->uMapBookMapZoom / 384) + 32768) / MapSizeScale) << 16;
+            int scaled_posY = stepY_r >> 16;
+
             for (unsigned i = 0; i < screenHeight; ++i) {
                 int map_tile_Y = (scaled_posY - 80) / 4;
                 int stepX_r = stepX_r_resets;
@@ -119,8 +155,8 @@ void DrawBook_Map_sub(int tl_x, int tl_y, int br_x, int br_y) {
     }
 
     // Direction arrow drawing
-    int ArrowXPos = (pParty->pos.x - center.x) * viewparams->uMapBookMapZoom / 65536.0f + screenCenter.x - 3;
-    int ArrowYPos = screenCenter.y - ((pParty->pos.y - center.y) * viewparams->uMapBookMapZoom / 65536.0f) - 3;
+    int ArrowXPos = (pParty->pos.x - center.x) * viewparams->uMapBookMapZoom / mapWorldSpan + screenCenter.x - 3;
+    int ArrowYPos = screenCenter.y - ((pParty->pos.y - center.y) * viewparams->uMapBookMapZoom / mapWorldSpan) - 3;
     bool DrawArrow = 1;
 
     if (ArrowXPos >= (signed int)tl_x) {
@@ -162,7 +198,7 @@ void DrawBook_Map_sub(int tl_x, int tl_y, int br_x, int br_y) {
         render->BeginLines2D();
         for (unsigned i = 0; i < (signed int)pLevelDecorations.size(); ++i) {
             if (pLevelDecorations[i].uFlags & LEVEL_DECORATION_VISIBLE_ON_MAP) {
-                Vec2f decPos = (pLevelDecorations[i].vPosition.xy() - center) / 65536.0f;
+                Vec2f decPos = (pLevelDecorations[i].vPosition.xy() - center) / mapWorldSpan;
                 decPos.y = -decPos.y;
 
                 Vec2i screenPos = screenCenter + (decPos * viewparams->uMapBookMapZoom).toInt();
@@ -181,9 +217,10 @@ void DrawBook_Map_sub(int tl_x, int tl_y, int br_x, int br_y) {
 }
 
 std::string GetMapBookHintText(int mouse_x, int mouse_y) {
+    bool largeOutdoorMap = uCurrentlyLoadedLevelType != LEVEL_INDOOR && pOutdoor->pTerrain.isLargeMap();
     int v20 = viewparams->sViewCenterX;
     int v21 = viewparams->sViewCenterY;
-    if (viewparams->uMapBookMapZoom == 384) {
+    if (viewparams->uMapBookMapZoom == 384 && !largeOutdoorMap) {
         v20 = viewparams->indoor_center_x;
         v21 = viewparams->indoor_center_y;
     }
@@ -192,14 +229,24 @@ std::string GetMapBookHintText(int mouse_x, int mouse_y) {
     unsigned int pY = mouse_y;
 
     double v0 = 1.0 / (float)((signed int)viewparams->uMapBookMapZoom * 0.000015258789);
+    if (largeOutdoorMap)
+        v0 = 2.0 * pOutdoor->pTerrain.mapHalfExtent() / viewparams->uMapBookMapZoom;
 
     int global_coord_X = (int64_t)((double)(pX - 229.) * v0 + (double)v20);
     int global_coord_Y = (int64_t)((double)v21 - (double)(pY - 181.) * v0);
 
     std::string result;
 
-    int map_tile_X = std::abs(global_coord_X + maxPartyAxisDistance) / 512;
-    int map_tile_Y = std::abs(global_coord_Y - maxPartyAxisDistance) / 512;
+    int map_tile_X;
+    int map_tile_Y;
+    if (largeOutdoorMap) {
+        Pointi revealCell = pOutdoor->revealCellByWorldPos(Vec3f(global_coord_X, global_coord_Y, 0.0f));
+        map_tile_X = revealCell.x;
+        map_tile_Y = revealCell.y;
+    } else {
+        map_tile_X = std::abs(global_coord_X + maxPartyAxisDistance) / 512;
+        map_tile_Y = std::abs(global_coord_Y - maxPartyAxisDistance) / 512;
+    }
     if (pOutdoor->IsMapCellFullyRevealed(map_tile_X, map_tile_Y) &&
         uCurrentlyLoadedLevelType == LEVEL_OUTDOOR &&
         !pOutdoor->pBModels.empty()) {

@@ -5,6 +5,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/Graphics/Indoor.h"
+#include "Engine/Graphics/Outdoor.h"
 #include "Engine/Party.h"
 
 Recti pViewport;
@@ -72,6 +73,13 @@ void ViewingParams::ClampMapViewPosition() {
 }
 
 Sizei ViewingParams::GetMapViewMinMaxOffset() {
+    if (uCurrentlyLoadedLevelType == LEVEL_OUTDOOR && pOutdoor && pOutdoor->pTerrain.isLargeMap()) {
+        // The pan window stays inside the full map image.
+        double halfExtent = pOutdoor->pTerrain.mapHalfExtent();
+        double halfViewWorld = 132.0 * 2.0 * halfExtent / std::max(1u, this->uMapBookMapZoom);
+        int bound = static_cast<int>(std::max(0.0, halfExtent - halfViewWorld));
+        return { -bound, bound };
+    }
     int mapScale = 88 >> (this->uMapBookMapZoom / 384);
     int minOffset = (mapScale - 44) * 512;
     int maxOffset = (44 - mapScale) * 512;
