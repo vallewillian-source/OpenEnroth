@@ -15,6 +15,7 @@
 #include "Engine/Graphics/Viewport.h"
 #include "Engine/Graphics/Renderer/Renderer.h"
 #include "Engine/Localization.h"
+#include "Engine/ModHooks/CampaignRules.h"
 #include "Engine/Objects/Actor.h"
 #include "Engine/Objects/NPC.h"
 #include "Engine/Objects/CharacterEnumFunctions.h"
@@ -432,12 +433,15 @@ std::string masteryTeacherOptionString() {
     Skill skillBeingTaught = static_cast<Skill>((topicEventId - 200) / 3);
     Character *activePlayer = &pParty->activeCharacter();
     Class pClassType = activePlayer->classType;
-    Mastery currClassMaxMastery = skillMaxMasteryPerClass[pClassType][skillBeingTaught];
+    Mastery currClassMaxMastery = maxSkillMastery(pClassType, skillBeingTaught);
     Mastery masteryLevelBeingTaught = static_cast<Mastery>(teacherLevel + 2);
 
     membershipOrTrainingApproved = false;
 
     if (currClassMaxMastery < masteryLevelBeingTaught) {
+        if (campaignRules().classRules(pClassType)) {
+            return localization->format(LSTR_THIS_SKILL_LEVEL_CAN_NOT_BE_LEARNED_BY, localization->className(pClassType));
+        }
         if (skillMaxMasteryPerClass[getTier2Class(pClassType)][skillBeingTaught] >= masteryLevelBeingTaught) {
             return localization->format(LSTR_YOU_HAVE_TO_BE_PROMOTED_TO_S_TO_LEARN, localization->className(getTier2Class(pClassType)));
         } else if (skillMaxMasteryPerClass[getTier3LightClass(pClassType)][skillBeingTaught] >= masteryLevelBeingTaught &&

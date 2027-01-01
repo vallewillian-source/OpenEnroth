@@ -2954,10 +2954,13 @@ int Actor::DamageMonsterFromParty(Pid a1, unsigned int uActorID_Monster, const V
             case SPELL_BLASTER_PROJECTILE:
                 // TODO: should be changed to GetActual* equivalents?
                 v61 = 1;
-                if (character->getSkillValue(SKILL_BLASTER).mastery() >= MASTERY_MASTER)
-                    skillLevel = character->getSkillValue(SKILL_BLASTER).level();
                 attackElement = DAMAGE_PHYSICAL;
                 uDamageAmount = character->CalculateMeleeDamageTo(true, true, MONSTER_INVALID);
+                if (projectileSprite->containing_item.itemId == ITEM_CAMPAIGN_MATCHLOCK) {
+                    skillLevel = character->getActualSkillValue(SKILL_BLASTER).level();
+                } else if (character->getSkillValue(SKILL_BLASTER).mastery() >= MASTERY_MASTER) {
+                    skillLevel = character->getSkillValue(SKILL_BLASTER).level();
+                }
                 if (!character->characterHitOrMiss(pMonster, v61, skillLevel)) {
                     character->playReaction(SPEECH_ATTACK_MISS);
                     return 0;

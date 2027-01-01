@@ -379,6 +379,39 @@ void SpellFxRenderer::addTrailParticles(SpriteObject *object, Color color, Ptr<G
     }
 }
 
+void SpellFxRenderer::addMatchlockProjectileParticles(SpriteObject *object) {
+    if (object->_lastParticleTime + object->_ticksPerParticle < animTimer->time()) {
+        object->_lastParticleTime += object->_ticksPerParticle;
+    } else {
+        return;
+    }
+
+    Particle_sw particle = {};
+    particle.type = ParticleType_Bitmap | ParticleType_Rotating | ParticleType_Ascending;
+    particle.particle_size = 1.0f;
+    particle.shiftX = 0.0f;
+    particle.shiftY = 0.0f;
+    particle.shiftZ = 0.0f;
+
+    particle.x = object->vPosition.x;
+    particle.y = object->vPosition.y;
+    particle.z = object->vPosition.z;
+    particle.uDiffuse = colorTable.DarkGray;
+    particle.timeToLive = Duration::randomRealtimeMilliseconds(vrng, 350, 550);
+    particle.texture = effpar01.get();
+    particle_engine->AddParticle(&particle);
+
+    particle.uDiffuse = colorTable.MediumGrey;
+    particle.timeToLive = Duration::randomRealtimeSeconds(vrng, 1, 2);
+    particle.texture = effpar03.get();
+    for (int i = 0; i < 2; i++) {
+        particle.x = object->vPosition.x + vrng->randomFloat() * 24.0f - 12.0f;
+        particle.y = object->vPosition.y + vrng->randomFloat() * 24.0f - 12.0f;
+        particle.z = object->vPosition.z + vrng->randomFloat() * 12.0f - 6.0f;
+        particle_engine->AddParticle(&particle);
+    }
+}
+
 void SpellFxRenderer::addImpactParticles(SpriteObject *object, Color color, Ptr<GraphicsImage> texture) {
     double v4;
     signed int v5;
@@ -725,10 +758,22 @@ bool SpellFxRenderer::drawEffects(SpriteObject *object) {
 
         case SPRITE_PROJECTILE_ARROW:
         case SPRITE_PROJECTILE_FLAMING_ARROW:
+            return true;
+
         case SPRITE_PROJECTILE_BLASTER:
+            if (object->containing_item.itemId == ITEM_CAMPAIGN_MATCHLOCK) {
+                addMatchlockProjectileParticles(object);
+                return false;
+            }
             return true;
 
         case SPRITE_PROJECTILE_BLASTER_IMPACT:
+            if (object->containing_item.itemId == ITEM_CAMPAIGN_MATCHLOCK) {
+                addImpactParticles(object, colorTable.DarkGray, effpar03);
+                addImpactParticles(object, colorTable.MediumGrey, effpar03);
+                AddMobileLight(object, colorTable.OrangeyRed, 128);
+                return false;
+            }
             AddMobileLight(object, colorTable.Red, 256);
             return false;
 

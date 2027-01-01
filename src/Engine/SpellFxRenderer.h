@@ -118,6 +118,13 @@ struct SpellFxRenderer {
     void addTrailParticles(SpriteObject *object, Color color, Ptr<GraphicsImage> texture);
 
     /**
+     * Leaves a trail of a dark bullet and powder smoke behind a flying matchlock shot.
+     *
+     * @param object                    Flying matchlock projectile.
+     */
+    void addMatchlockProjectileParticles(SpriteObject *object);
+
+    /**
      * Throws particles from an object in random directions, like when a Fire Bolt hits.
      *
      * @param object                    Object that the particles come from.

@@ -11,6 +11,7 @@
 
 #include "Engine/Party.h"
 #include "Engine/Graphics/Renderer/Renderer.h"
+#include "Engine/Objects/CharacterEnumFunctions.h"
 #include "Engine/Tables/ItemTable.h"
 #include "Engine/Random/Random.h"
 #include "Engine/mm7_data.h"
@@ -68,7 +69,7 @@ void GameBindings::_registerMiscBindings(sol::state_view &solState, sol::table &
         SetCurrentMenuID(MenuType(screenIndex));
     }),
         "canClassLearn", sol::as_function([](Class classType, Skill skillType) {
-        return skillMaxMasteryPerClass[classType][skillType] > MASTERY_NONE;
+        return maxSkillMastery(classType, skillType) > MASTERY_NONE;
     })
     );
 }

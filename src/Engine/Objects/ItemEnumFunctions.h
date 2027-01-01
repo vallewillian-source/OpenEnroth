@@ -6,6 +6,7 @@
 #include <optional>
 #include <utility>
 
+#include "Engine/ModHooks/CampaignRules.h"
 #include "Engine/Objects/CharacterEnums.h"
 #include "Engine/Spells/SpellEnums.h"
 
@@ -55,6 +56,10 @@ inline bool isRandomTreasureLevel(ItemTreasureLevel level) {
 // ItemId
 //
 
+inline bool isCampaignItem(ItemId type) {
+    return type >= ITEM_CAMPAIGN_BOW && type <= ITEM_CAMPAIGN_CUIRASS;
+}
+
 /**
  * Checks if item is a regular item - a weapon or equipment that's not a quest item or an artifact.
  *
@@ -64,7 +69,7 @@ inline bool isRandomTreasureLevel(ItemTreasureLevel level) {
  * @return                              Whether the provided item is a regular item.
  */
 inline bool isRegular(ItemId type) {
-    return type >= ITEM_FIRST_REGULAR && type <= ITEM_LAST_REGULAR;
+    return type >= ITEM_FIRST_REGULAR && type <= ITEM_LAST_REGULAR || isCampaignItem(type);
 }
 
 inline bool isRecipe(ItemId type) {
@@ -121,6 +126,10 @@ inline bool isQuestItem(ItemId item) {
 
 inline bool isAncientWeapon(ItemId item) {
     return item == ITEM_BLASTER || item == ITEM_BLASTER_RIFLE;
+}
+
+inline bool isFirearm(ItemId item) {
+    return isAncientWeapon(item) || item == ITEM_CAMPAIGN_MATCHLOCK;
 }
 
 inline ItemTreasureLevel randomItemTreasureLevel(ItemId type) {
@@ -245,6 +254,16 @@ inline bool isPassiveEquipment(ItemType type) {
  */
 inline bool isArmor(ItemType type) {
     return type >= ITEM_TYPE_ARMOUR && type <= ITEM_TYPE_BOOTS;
+}
+
+/**
+ * @param type                          Type to check.
+ * @return                              Whether the provided type represents armor, a shield, a helmet, gauntlets or
+ *                                      boots, not counting belts, cloaks, rings or amulets.
+ */
+inline bool isBodyArmor(ItemType type) {
+    return type == ITEM_TYPE_ARMOUR || type == ITEM_TYPE_SHIELD || type == ITEM_TYPE_HELMET ||
+           type == ITEM_TYPE_GAUNTLETS || type == ITEM_TYPE_BOOTS;
 }
 
 /**

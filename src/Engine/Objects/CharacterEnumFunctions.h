@@ -125,6 +125,22 @@ Skill skillForMagicSchool(MagicSchool school);
 
 Skill skillForSpell(SpellId spell);
 
+inline bool isMagicSkill(Skill skill) {
+    return skill >= SKILL_FIRE && skill <= SKILL_DARK;
+}
+
+inline bool isArmorSkill(Skill skill) {
+    return skill == SKILL_SHIELD || skill == SKILL_LEATHER || skill == SKILL_CHAIN || skill == SKILL_PLATE;
+}
+
+/**
+ * @param classType                     Character class.
+ * @param skill                         Skill to check.
+ * @return                              Highest mastery the class can learn for the skill, or `MASTERY_NONE` if the
+ *                                      class cannot learn it.
+ */
+Mastery maxSkillMastery(Class classType, Skill skill);
+
 
 //
 // CharacterClass

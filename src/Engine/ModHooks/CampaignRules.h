@@ -9,6 +9,13 @@
 #include "Engine/Objects/ItemEnums.h"
 #include "Engine/Spells/SpellEnums.h"
 
+// Item ids 160 to 164 reserve the campaign items in the item table.
+inline constexpr ItemId ITEM_CAMPAIGN_BOW = ITEM_160;
+inline constexpr ItemId ITEM_CAMPAIGN_CLUB = ITEM_161;
+inline constexpr ItemId ITEM_CAMPAIGN_SWORD = ITEM_162;
+inline constexpr ItemId ITEM_CAMPAIGN_MATCHLOCK = ITEM_163;
+inline constexpr ItemId ITEM_CAMPAIGN_CUIRASS = ITEM_164;
+
 /**
  * Campaign face added after the twenty MM7 faces.
  */
