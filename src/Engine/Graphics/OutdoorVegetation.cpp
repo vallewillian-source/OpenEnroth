@@ -1,0 +1,295 @@
+#include "OutdoorVegetation.h"
+
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cmath>
+#include <cstring>
+#include <exception>
+#include <limits>
+#include <numeric>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+#include "Engine/Engine.h"
+#include "Engine/Data/DecorationData.h"
+#include "Engine/Graphics/Camera.h"
+#include "Engine/Graphics/Image.h"
+#include "Engine/Graphics/OutdoorTerrain.h"
+#include "Engine/Graphics/Renderer/Renderer.h"
+#include "Engine/Graphics/Sprites.h"
+#include "Engine/Graphics/Vis.h"
+#include "Engine/Resources/EngineFileSystem.h"
+#include "Engine/Tables/DecorationTable.h"
+
+#include "Library/Logger/Logger.h"
+
+#include "Utility/Memory/Blob.h"
+
+static constexpr std::string_view vegetationMarker = "OE1567-VEG-1";
+static constexpr size_t markerSize = 16;
+static constexpr size_t headerSize = 24;
+static constexpr size_t speciesRecordSize = 16;
+static constexpr size_t plantRecordSize = 12;
+static constexpr uint8_t plantFlagMirrored = 0x1;
+static constexpr double regionSize = 16 * 512.0; // 16 x 16 terrain cells.
+static constexpr float baseSink = 16.0f; // Sinks the base so plants do not float on slopes.
+static constexpr float fadeFraction = 0.15f;
+static constexpr int maxVegetationBillboards = 3500;
+
+template <class T>
+static T readAt(const Blob &blob, size_t offset) {
+    assert(offset + sizeof(T) <= blob.size());
+    T result;
+    std::memcpy(&result, static_cast<const char *>(blob.data()) + offset, sizeof(T));
+    return result;
+}
+
+static bool readPaddedName(const char *field, size_t fieldSize, std::string_view *name) {
+    size_t length = 0;
+    while (length < fieldSize && field[length] != '\0')
+        length++;
+    if (length == 0 || length == fieldSize)
+        return false;
+    for (size_t i = length; i < fieldSize; i++)
+        if (field[i] != '\0')
+            return false;
+    *name = std::string_view(field, length);
+    return true;
+}
+
+static int regionIndex(int32_t coordinate) {
+    return static_cast<int>(std::floor(static_cast<double>(coordinate) / regionSize));
+}
+
+static float horizontalDistanceSquared(const Vec3f &a, const Vec3f &b) {
+    return Vec2f(a.x - b.x, a.y - b.y).lengthSqr();
+}
+
+static float horizontalDistance(const Vec3f &a, const Vec3f &b) {
+    return std::sqrt(horizontalDistanceSquared(a, b));
+}
+
+void OutdoorVegetation::load(std::string_view mapFilename, const OutdoorTerrain &terrain) {
+    clear();
+
+    std::string_view stem = mapFilename;
+    if (size_t dot = stem.rfind('.'); dot != std::string_view::npos)
+        stem = stem.substr(0, dot);
+    std::string vegFilename = fmt::format("data/{}.veg", stem);
+
+    if (!dfs->exists(vegFilename)) {
+        MM_WARNING("Vegetation file '{}' is missing, the map will have no vegetation", vegFilename);
+        return;
+    }
+
+    Blob blob;
+    try {
+        blob = dfs->read(vegFilename);
+    } catch (const std::exception &e) {
+        MM_WARNING("Failed to read vegetation '{}': {}", vegFilename, e.what());
+        return;
+    }
+
+    loadData(blob, terrain, vegFilename);
+}
+
+void OutdoorVegetation::clear() {
+    _species.clear();
+    _regions.clear();
+    _regionOrder.clear();
+    _limitReported = false;
+}
+
+bool OutdoorVegetation::loadData(const Blob &blob, const OutdoorTerrain &terrain, std::string_view filename) {
+    auto fail = [&](std::string_view reason) {
+        MM_WARNING("Ignoring vegetation '{}': {}", filename, reason);
+        clear();
+        return false;
+    };
+
+    if (blob.size() < headerSize)
+        return fail("file is shorter than the header");
+
+    const char *data = static_cast<const char *>(blob.data());
+    std::array<char, markerSize> expectedMarker{};
+    std::memcpy(expectedMarker.data(), vegetationMarker.data(), vegetationMarker.size());
+    if (std::memcmp(data, expectedMarker.data(), markerSize) != 0)
+        return fail("bad marker");
+
+    uint32_t speciesCount = readAt<uint32_t>(blob, 16);
+    uint32_t plantCount = readAt<uint32_t>(blob, 20);
+    uint64_t expectedSize = headerSize + static_cast<uint64_t>(speciesCount) * speciesRecordSize +
+                            static_cast<uint64_t>(plantCount) * plantRecordSize;
+    if (expectedSize != blob.size())
+        return fail(fmt::format("expected {} bytes, got {}", expectedSize, blob.size()));
+
+    if (!pDecorationTable || !pSpriteFrameTable)
+        return fail("decoration or sprite tables are not loaded");
+
+    size_t offset = headerSize;
+    _species.reserve(speciesCount);
+    for (uint32_t i = 0; i < speciesCount; i++, offset += speciesRecordSize) {
+        std::string_view name;
+        if (!readPaddedName(data + offset, speciesRecordSize, &name))
+            return fail(fmt::format("species {} has a malformed name", i));
+
+        DecorationId decorationId = pDecorationTable->decorationId(name);
+        if (decorationId == DECORATION_NULL)
+            return fail(fmt::format("species '{}' is not a decoration", name));
+
+        const DecorationData *decoration = pDecorationTable->decoration(decorationId);
+        int spriteId = decoration->uSpriteID;
+        if (spriteId <= 0 || static_cast<size_t>(spriteId) >= pSpriteFrameTable->pSpriteSFrames.size())
+            return fail(fmt::format("species '{}' has an invalid sprite id", name));
+
+        pSpriteFrameTable->InitializeSprite(spriteId);
+        SpriteFrame *frame = pSpriteFrameTable->GetFrame(spriteId, Duration::fromTicks(0));
+        if (!frame || !frame->sprites[0])
+            return fail(fmt::format("sprite of species '{}' is missing", name));
+
+        Species species;
+        species.sprite = frame->sprites[0].get();
+        species.scale = frame->scale;
+        species.paletteId = frame->paletteId;
+        species.width = static_cast<float>(species.sprite->width());
+        species.height = static_cast<float>(species.sprite->height());
+        if (species.width <= 0.0f || species.height <= 0.0f)
+            return fail(fmt::format("sprite of species '{}' is empty", name));
+        _species.push_back(species);
+    }
+
+    struct PendingPlant {
+        int regionX = 0;
+        int regionY = 0;
+        Plant plant;
+    };
+
+    std::vector<PendingPlant> pending;
+    pending.reserve(plantCount);
+    for (uint32_t i = 0; i < plantCount; i++, offset += plantRecordSize) {
+        int32_t x = readAt<int32_t>(blob, offset);
+        int32_t y = readAt<int32_t>(blob, offset + 4);
+        uint16_t scaleThousandths = readAt<uint16_t>(blob, offset + 8);
+        uint8_t speciesIndex = readAt<uint8_t>(blob, offset + 10);
+        uint8_t flags = readAt<uint8_t>(blob, offset + 11);
+
+        if (speciesIndex >= _species.size())
+            return fail(fmt::format("plant {} has an invalid species index {}", i, speciesIndex));
+
+        Plant plant;
+        plant.pos = Vec3f(static_cast<float>(x), static_cast<float>(y),
+                          terrain.heightByPos(Vec3f(static_cast<float>(x), static_cast<float>(y), 0.0f)) - baseSink);
+        plant.scale = _species[speciesIndex].scale * (scaleThousandths / 1000.0f);
+        plant.species = speciesIndex;
+        plant.mirrored = (flags & plantFlagMirrored) != 0;
+
+        pending.push_back({regionIndex(x), regionIndex(y), plant});
+    }
+
+    std::sort(pending.begin(), pending.end(), [](const PendingPlant &left, const PendingPlant &right) {
+        return std::tie(left.regionX, left.regionY) < std::tie(right.regionX, right.regionY);
+    });
+
+    for (size_t begin = 0; begin < pending.size();) {
+        size_t end = begin + 1;
+        while (end < pending.size() && pending[end].regionX == pending[begin].regionX &&
+               pending[end].regionY == pending[begin].regionY)
+            end++;
+
+        Region region;
+        region.plants.reserve(end - begin);
+        for (size_t i = begin; i < end; i++)
+            region.plants.push_back(pending[i].plant);
+
+        float minX = std::numeric_limits<float>::max();
+        float minY = std::numeric_limits<float>::max();
+        float minZ = std::numeric_limits<float>::max();
+        float maxX = std::numeric_limits<float>::lowest();
+        float maxY = std::numeric_limits<float>::lowest();
+        float maxZ = std::numeric_limits<float>::lowest();
+        for (const Plant &plant : region.plants) {
+            const Species &species = _species[plant.species];
+            float halfWidth = 0.5f * plant.scale * species.width;
+            float height = plant.scale * species.height;
+            minX = std::min(minX, plant.pos.x - halfWidth);
+            maxX = std::max(maxX, plant.pos.x + halfWidth);
+            minY = std::min(minY, plant.pos.y - halfWidth);
+            maxY = std::max(maxY, plant.pos.y + halfWidth);
+            minZ = std::min(minZ, plant.pos.z);
+            maxZ = std::max(maxZ, plant.pos.z + height);
+        }
+        region.center = Vec3f((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f);
+
+        float radiusSquared = 0.0f;
+        for (const Plant &plant : region.plants) {
+            const Species &species = _species[plant.species];
+            float halfWidth = 0.5f * plant.scale * species.width;
+            float height = plant.scale * species.height;
+            float horizontal = horizontalDistance(plant.pos, region.center) + halfWidth;
+            float vertical = std::max(std::abs(plant.pos.z - region.center.z),
+                                      std::abs(plant.pos.z + height - region.center.z));
+            radiusSquared = std::max(radiusSquared, horizontal * horizontal + vertical * vertical);
+        }
+        region.radius = std::sqrt(radiusSquared);
+        _regions.push_back(std::move(region));
+        begin = end;
+    }
+
+    return true;
+}
+
+void OutdoorVegetation::draw() {
+    const float maxDistance = engine->config->graphics.VegetationDistance.value();
+    if (maxDistance <= 0.0f || _regions.empty())
+        return;
+
+    const Vec3f camera(pCamera3D->vCameraPos.x, pCamera3D->vCameraPos.y, pCamera3D->vCameraPos.z);
+
+    _regionOrder.resize(_regions.size());
+    std::iota(_regionOrder.begin(), _regionOrder.end(), 0);
+    std::sort(_regionOrder.begin(), _regionOrder.end(), [&](size_t left, size_t right) {
+        return horizontalDistanceSquared(_regions[left].center, camera) <
+               horizontalDistanceSquared(_regions[right].center, camera);
+    });
+
+    const float fadeStart = maxDistance * (1.0f - fadeFraction);
+    int drawn = 0;
+
+    for (size_t regionIndex : _regionOrder) {
+        const Region &region = _regions[regionIndex];
+        if (horizontalDistance(region.center, camera) - region.radius > maxDistance)
+            continue;
+        if (!IsCylinderInFrustum(region.center, region.radius))
+            continue;
+
+        for (const Plant &plant : region.plants) {
+            float distance = horizontalDistance(plant.pos, camera);
+            if (distance > maxDistance)
+                continue;
+
+            float growth = distance <= fadeStart ? 1.0f : (maxDistance - distance) / (maxDistance - fadeStart);
+            if (growth <= 0.0f)
+                continue;
+
+            if (drawn >= maxVegetationBillboards) {
+                if (!_limitReported) {
+                    _limitReported = true;
+                    MM_WARNING("Vegetation billboard limit of {} reached, some plants are not drawn",
+                               maxVegetationBillboards);
+                }
+                return;
+            }
+
+            const Species &species = _species[plant.species];
+            float scale = plant.scale * growth;
+            BillboardFlags flags;
+            if (plant.mirrored)
+                flags |= BILLBOARD_MIRRORED;
+            if (render->AddSceneryBillboard(species.sprite, species.paletteId, plant.pos, Vec2f(scale, scale), flags))
+                drawn++;
+        }
+    }
+}

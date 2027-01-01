@@ -18,6 +18,7 @@ set(ENGINE_GRAPHICS_SOURCES
         LocationFunctions.cpp
         Outdoor.cpp
         OutdoorLargeMap.cpp
+        OutdoorVegetation.cpp
         Overlays.cpp
         ParticleEngine.cpp
         PortalFunctions.cpp
@@ -47,6 +48,7 @@ set(ENGINE_GRAPHICS_HEADERS
         MapWeather.h
         Outdoor.h
         OutdoorLargeMap.h
+        OutdoorVegetation.h
         Overlays.h
         ParticleEngine.h
         PortalFunctions.h

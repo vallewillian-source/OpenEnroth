@@ -1,0 +1,73 @@
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
+#include <vector>
+
+#include "Library/Geometry/Vec.h"
+
+class Blob;
+class GraphicsImage;
+class OutdoorTerrain;
+
+/**
+ * Vegetation of a large outdoor map, read from `data/<map>.veg`.
+ *
+ * Plants are grouped in regions of 16 x 16 terrain cells, and drawing only visits the regions within range and in
+ * view.
+ */
+class OutdoorVegetation {
+ public:
+    /**
+     * Replaces the loaded vegetation with the contents of `data/<map>.veg`. A missing or invalid file leaves the
+     * vegetation empty and logs a warning.
+     *
+     * @param mapFilename               ODM filename of the map, e.g. `out01.odm`.
+     * @param terrain                   Terrain used to find the height of each plant.
+     */
+    void load(std::string_view mapFilename, const OutdoorTerrain &terrain);
+
+    void clear();
+
+    /**
+     * Adds the visible plants within `graphics.vegetation_distance` to the billboards of the current frame, nearest
+     * regions first.
+     */
+    void draw();
+
+ private:
+    struct Species {
+        GraphicsImage *sprite = nullptr;
+        float scale = 1.0f;
+        float width = 0.0f;
+        float height = 0.0f;
+        int paletteId = 0;
+    };
+
+    struct Plant {
+        Vec3f pos;
+        float scale = 1.0f;
+        uint8_t species = 0;
+        bool mirrored = false;
+    };
+
+    struct Region {
+        Vec3f center;
+        float radius = 0.0f;
+        std::vector<Plant> plants;
+    };
+
+    /**
+     * @param blob                      File contents.
+     * @param terrain                   Terrain used to find the height of each plant.
+     * @param filename                  File path shown in warnings.
+     * @return                          Whether the file is valid and was loaded.
+     */
+    bool loadData(const Blob &blob, const OutdoorTerrain &terrain, std::string_view filename);
+
+    std::vector<Species> _species;
+    std::vector<Region> _regions;
+    std::vector<size_t> _regionOrder;
+    bool _limitReported = false;
+};
