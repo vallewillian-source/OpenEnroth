@@ -2,13 +2,6 @@
 
 #include <utility>
 
-// Item ids 160 to 164 are reserved for the campaign items in the item table.
-static constexpr ItemId campaignBow = ITEM_160;
-static constexpr ItemId campaignClub = ITEM_161;
-static constexpr ItemId campaignSword = ITEM_162;
-static constexpr ItemId campaignMatchlock = ITEM_163;
-static constexpr ItemId campaignCuirass = ITEM_164;
-
 static CampaignClassRules makeTemiminoWarriorRules() {
     CampaignClassRules rules;
     rules.baseClass = CLASS_KNIGHT;
@@ -17,8 +10,8 @@ static CampaignClassRules makeTemiminoWarriorRules() {
     rules.defaultChoiceSkills = {SKILL_ARMSMASTER, SKILL_BODYBUILDING};
     rules.specialtySkills = rules.fixedSkills;
     rules.startingItems = {
-        {campaignBow, ITEM_SLOT_BOW},
-        {campaignClub, ITEM_SLOT_MAIN_HAND},
+        {ITEM_CAMPAIGN_BOW, ITEM_SLOT_BOW},
+        {ITEM_CAMPAIGN_CLUB, ITEM_SLOT_MAIN_HAND},
     };
     rules.allowsFirearms = false;
     rules.allowsArmor = false;
@@ -33,8 +26,8 @@ static CampaignClassRules makeTemiminoRangerRules() {
     rules.defaultChoiceSkills = {SKILL_MACE, SKILL_PERCEPTION};
     rules.specialtySkills = rules.fixedSkills;
     rules.startingItems = {
-        {campaignBow, ITEM_SLOT_BOW},
-        {campaignClub, ITEM_SLOT_MAIN_HAND},
+        {ITEM_CAMPAIGN_BOW, ITEM_SLOT_BOW},
+        {ITEM_CAMPAIGN_CLUB, ITEM_SLOT_MAIN_HAND},
     };
     rules.allowsFirearms = false;
     rules.allowsArmor = false;
@@ -67,10 +60,10 @@ static CampaignClassRules makePortugueseSoldierRules() {
     rules.defaultChoiceSkills = {SKILL_BOW, SKILL_PLATE};
     rules.specialtySkills = rules.fixedSkills;
     rules.startingItems = {
-        {campaignMatchlock, ITEM_SLOT_MAIN_HAND},
-        {campaignSword, ITEM_SLOT_INVALID},
-        {campaignBow, ITEM_SLOT_BOW},
-        {campaignCuirass, ITEM_SLOT_ARMOUR},
+        {ITEM_CAMPAIGN_MATCHLOCK, ITEM_SLOT_MAIN_HAND},
+        {ITEM_CAMPAIGN_SWORD, ITEM_SLOT_INVALID},
+        {ITEM_CAMPAIGN_BOW, ITEM_SLOT_BOW},
+        {ITEM_CAMPAIGN_CUIRASS, ITEM_SLOT_ARMOUR},
     };
     rules.allowsMagic = false;
     rules.allowsScrolls = false;
@@ -86,9 +79,9 @@ static CampaignClassRules makeFugitiveAfricanRules() {
     rules.defaultChoiceSkills = {SKILL_SWORD, SKILL_BOW};
     rules.specialtySkills = rules.fixedSkills;
     rules.startingItems = {
-        {campaignMatchlock, ITEM_SLOT_MAIN_HAND},
-        {campaignSword, ITEM_SLOT_INVALID},
-        {campaignBow, ITEM_SLOT_BOW},
+        {ITEM_CAMPAIGN_MATCHLOCK, ITEM_SLOT_MAIN_HAND},
+        {ITEM_CAMPAIGN_SWORD, ITEM_SLOT_INVALID},
+        {ITEM_CAMPAIGN_BOW, ITEM_SLOT_BOW},
     };
     rules.startingSpells = {
         SPELL_DARK_REANIMATE, // Risco de Mpemba.

@@ -183,6 +183,9 @@ bool Game::loop() {
             if (!PartyCreationUI_Loop())
                 break;
 
+            for (Character &character : pParty->pCharacters)
+                character.applyCampaignStartingRules();
+
             pParty->pPickedItem.itemId = ITEM_NULL;
 
             engine->_pendingTransition = MapDestination(MAP_EMERALD_ISLAND, MAP_START_POINT_PARTY);

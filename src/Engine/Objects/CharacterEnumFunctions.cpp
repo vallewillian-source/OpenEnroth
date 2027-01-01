@@ -1,6 +1,10 @@
 #include "CharacterEnumFunctions.h"
 
+#include <algorithm>
+
+#include "Engine/ModHooks/CampaignRules.h"
 #include "Engine/Spells/SpellEnumFunctions.h"
+#include "Engine/mm7_data.h"
 
 PortraitId portraitForCondition(Condition condition) {
     switch (condition) {
@@ -69,4 +73,22 @@ Skill skillForSpell(SpellId spell) {
         assert(false && "Unknown spell");
         return SKILL_INVALID;
     }
+}
+
+Mastery maxSkillMastery(Class classType, Skill skill) {
+    const CampaignClassRules *rules = campaignRules().classRules(classType);
+    if (!rules)
+        return skillMaxMasteryPerClass[classType][skill];
+    if (!rules->allowsMagic && isMagicSkill(skill))
+        return MASTERY_NONE;
+    if (!rules->allowsFirearms && skill == SKILL_BLASTER)
+        return MASTERY_NONE;
+    if (!rules->allowsArmor && isArmorSkill(skill))
+        return MASTERY_NONE;
+    bool canLearn = std::ranges::find(rules->fixedSkills, skill) != rules->fixedSkills.end() ||
+                    std::ranges::find(rules->choiceSkills, skill) != rules->choiceSkills.end();
+    if (!canLearn)
+        return MASTERY_NONE;
+    bool isSpecialty = std::ranges::find(rules->specialtySkills, skill) != rules->specialtySkills.end();
+    return isSpecialty ? rules->specialtyMasteryCap : rules->otherMasteryCap;
 }

@@ -640,8 +640,7 @@ void CastSpellInfoHelpers::castSpell() {
                 {
                     Item *item = pParty->pCharacters[pCastSpell->targetCharacterIndex].inventory.entry(pCastSpell->targetInventoryIndex).get();
                     item->UpdateTempBonus(pParty->GetPlayingTime());
-                    if (item->itemId == ITEM_BLASTER ||
-                            item->itemId == ITEM_BLASTER_RIFLE ||
+                    if (isFirearm(item->itemId) ||
                             item->IsBroken() ||
                             item->rarity() != RARITY_COMMON ||
                             item->specialEnchantment != ITEM_ENCHANTMENT_NULL ||

@@ -9,6 +9,7 @@
 #include "Engine/Graphics/Renderer/Renderer.h"
 #include "Engine/Graphics/Image.h"
 #include "Engine/Localization.h"
+#include "Engine/Objects/CharacterEnumFunctions.h"
 #include "Engine/Objects/Item.h"
 #include "Engine/Tables/ItemTable.h"
 #include "Engine/Tables/MerchantTable.h"
@@ -125,7 +126,7 @@ void GUIWindow_MagicGuild::mainDialogue() {
             optionsText.push_back(localization->str(LSTR_BUY_SPELLS));
         } else {
             Skill skill = GetLearningDialogueSkill((DialogueId)pDialogueWindow->GetControl(i)->msg_param);
-            if (skillMaxMasteryPerClass[pParty->activeCharacter().classType][skill] != MASTERY_NONE &&
+            if (maxSkillMastery(pParty->activeCharacter().classType, skill) != MASTERY_NONE &&
                 !pParty->activeCharacter().pActiveSkills[skill]) {
                 optionsText.push_back(localization->skillName(skill));
                 haveLearnableSkills = true;

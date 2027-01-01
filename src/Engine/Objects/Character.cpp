@@ -283,6 +283,17 @@ static constexpr IndexedArray<int, CLASS_FIRST, CLASS_LAST> pBaseManaPerLevelByC
     {CLASS_LICH,              6}
 };
 
+static constexpr Duration MatchlockAttackRecoveryTime = 300_ticks; // Close to three times the 100 tick bow recovery.
+
+/**
+ * @param classType                     Character class.
+ * @return                              MM7 class whose health, mana and skill bonus tables the class uses.
+ */
+static Class statsClassFor(Class classType) {
+    const CampaignClassRules *rules = campaignRules().classRules(classType);
+    return rules ? rules->baseClass : classType;
+}
+
 static constexpr IndexedArray<std::array<int, 19>, ATTRIBUTE_FIRST_STAT, ATTRIBUTE_LAST_STAT> pConditionAttributeModifier = {
     {ATTRIBUTE_MIGHT,         {100, 100, 100, 120, 50, 200, 75, 60, 50, 30, 25, 10, 100, 100, 100, 100, 100, 100, 100}},
     {ATTRIBUTE_INTELLIGENCE,  {100, 100, 100, 50, 25, 10, 100, 100, 75, 60, 50, 30, 100, 100, 100, 100, 100, 1, 100}},
@@ -390,7 +401,7 @@ void Character::SalesProcess(InventoryEntry entry, HouseId houseId) {
 //----- (0043EEF3) --------------------------------------------------------
 bool Character::NothingOrJustBlastersEquipped() const {
     for (InventoryConstEntry entry : inventory.equipment())
-        if (!isAncientWeapon(entry->itemId))
+        if (!isFirearm(entry->itemId))
             return false;
     return true; // nothing or just blaster equipped
 }
@@ -494,6 +505,71 @@ bool Character::CanEquip_RaceAndAlignmentCheck(ItemId uItemID) const {
             return 1;
             break;
     }
+}
+
+bool Character::canUseItem(const Item &item) const {
+    if (item.itemId == ITEM_NULL)
+        return false;
+    if (!CanEquip_RaceAndAlignmentCheck(item.itemId))
+        return false;
+
+    const CampaignClassRules *rules = campaignRules().classRules(classType);
+    if (rules) {
+        if (!rules->allowsFirearms && (item.skill() == SKILL_BLASTER || isFirearm(item.itemId)))
+            return false;
+        if (!rules->allowsArmor && isBodyArmor(item.type()))
+            return false;
+        if (!rules->allowsMagic && item.isBook())
+            return false;
+        if (!rules->allowsScrolls && item.isSpellScroll())
+            return false;
+    }
+    if (campaignRules().enabled() && item.itemId == ITEM_CAMPAIGN_CUIRASS && !(rules && rules->allowsCuirass))
+        return false;
+
+    switch (item.type()) {
+    case ITEM_TYPE_BOW:
+    case ITEM_TYPE_ARMOUR:
+    case ITEM_TYPE_HELMET:
+    case ITEM_TYPE_BELT:
+    case ITEM_TYPE_CLOAK:
+    case ITEM_TYPE_GAUNTLETS:
+    case ITEM_TYPE_BOOTS:
+    case ITEM_TYPE_AMULET:
+    case ITEM_TYPE_SHIELD:
+    case ITEM_TYPE_SINGLE_HANDED:
+    case ITEM_TYPE_TWO_HANDED:
+    case ITEM_TYPE_WAND:
+        if (!HasSkill(item.skill()))
+            return false;
+        break;
+    default:
+        break;
+    }
+    return true;
+}
+
+void Character::applyCampaignStartingRules() {
+    const CampaignClassRules *rules = campaignRules().classRules(classType);
+    if (!rules)
+        return;
+
+    for (const CampaignStartingItem &entry : rules->startingItems) {
+        if (inventory.find(entry.itemId))
+            continue;
+        Item item(entry.itemId);
+        item.SetIdentified();
+        if (entry.slot != ITEM_SLOT_INVALID && canUseItem(item) && inventory.canEquip(entry.slot)) {
+            inventory.equip(entry.slot, item);
+        } else if (!inventory.tryAdd(item)) {
+            MM_WARNING("No room for campaign starting item {} for {}", static_cast<int>(entry.itemId), name);
+        }
+    }
+    for (SpellId spell : rules->startingSpells)
+        bHaveSpell[spell] = true;
+
+    health = GetMaxHealth();
+    mana = GetMaxMana();
 }
 
 //----- (00492D65) --------------------------------------------------------
@@ -1015,8 +1091,8 @@ int Character::visibleSkillCount() const {
 int Character::GetRangedAttack() {
     InventoryConstEntry mainHandItem = inventory.entry(ITEM_SLOT_MAIN_HAND);
 
-    // blasters and charged wands
-    if (mainHandItem && (isAncientWeapon(mainHandItem->itemId) || (mainHandItem->isWand() && mainHandItem->numCharges > 0))) {
+    // firearms and charged wands
+    if (mainHandItem && (isFirearm(mainHandItem->itemId) || (mainHandItem->isWand() && mainHandItem->numCharges > 0))) {
         return GetActualAttack(true);
     } else { // bows
         int weapbonus = GetItemsBonus(ATTRIBUTE_RANGED_ATTACK) + GetParameterBonus(GetActualAccuracy());
@@ -1102,8 +1178,8 @@ std::string Character::GetMeleeDamageString() {
 
     if (mainHandItem && mainHandItem->isWand() && mainHandItem->numCharges > 0) {
         return std::string(localization->str(LSTR_WAND));
-    } else if (mainHandItem && isAncientWeapon(mainHandItem->itemId)) {
-        min_damage = GetItemsBonus(ATTRIBUTE_MELEE_DMG_MIN); // blasters
+    } else if (mainHandItem && isFirearm(mainHandItem->itemId)) {
+        min_damage = GetItemsBonus(ATTRIBUTE_MELEE_DMG_MIN); // firearms
         max_damage = GetItemsBonus(ATTRIBUTE_MELEE_DMG_MAX);
     } else {
         min_damage = GetMeleeDamageMinimal(); // weapons
@@ -1126,8 +1202,8 @@ std::string Character::GetRangedDamageString() {
 
     if (mainHandItem && mainHandItem->isWand() && mainHandItem->numCharges > 0) {
         return std::string(localization->str(LSTR_WAND));
-    } else if (mainHandItem && isAncientWeapon(mainHandItem->itemId)) {
-        min_damage = GetItemsBonus(ATTRIBUTE_MELEE_DMG_MIN, true); // blasters
+    } else if (mainHandItem && isFirearm(mainHandItem->itemId)) {
+        min_damage = GetItemsBonus(ATTRIBUTE_MELEE_DMG_MIN, true); // firearms
         max_damage = GetItemsBonus(ATTRIBUTE_MELEE_DMG_MAX, true);
     } else {
         min_damage = GetRangedDamageMin(); // weaposn
@@ -1702,6 +1778,8 @@ Duration Character::GetAttackRecoveryTime(bool attackUsesBow) const {
         if (weapon) {
             if (weapon->isWand()) {
                 weapon_recovery = pSpellDatas[spellForWand(weapon->itemId)].recovery_per_skill[MASTERY_EXPERT];
+            } else if (weapon->itemId == ITEM_CAMPAIGN_MATCHLOCK) {
+                weapon_recovery = MatchlockAttackRecoveryTime;
             } else {
                 weapon_recovery = base_recovery_times_per_weapon_type[weapon->skill()];
             }
@@ -1825,11 +1903,12 @@ float Character::GetArmorRecoveryMultiplierFromSkillLevel(Skill armour_skill_typ
 
 //----- (0048E4F8) --------------------------------------------------------
 int Character::GetMaxHealth() const {
+    Class statsClass = statsClassFor(classType);
     int endbonus = GetParameterBonus(GetActualEndurance());
     int healthbylevel =
-        pBaseHealthPerLevelByClass[classType] * (GetActualLevel() + endbonus);
+        pBaseHealthPerLevelByClass[statsClass] * (GetActualLevel() + endbonus);
     int itembonus = GetItemsBonus(ATTRIBUTE_HEALTH) + healthbylevel;
-    int maxhealth = uFullHealthBonus + pBaseHealthByClass[classType] +
+    int maxhealth = uFullHealthBonus + pBaseHealthByClass[statsClass] +
                     GetSkillBonus(ATTRIBUTE_HEALTH) + itembonus;
 
     if (maxhealth < 0) // min zero
@@ -1840,11 +1919,12 @@ int Character::GetMaxHealth() const {
 
 //----- (0048E565) --------------------------------------------------------
 int Character::GetMaxMana() const {
+    Class statsClass = statsClassFor(classType);
     int mainmanastat;
     int statbonus;
     int addmanastat;
 
-    switch (classType) {
+    switch (statsClass) {
         case CLASS_ROGUE:
         case CLASS_SPY:
         case CLASS_ASSASSIN:
@@ -1897,9 +1977,9 @@ int Character::GetMaxMana() const {
     }
 
     int manabylevel =
-        pBaseManaPerLevelByClass[classType] * (GetActualLevel() + statbonus);
+        pBaseManaPerLevelByClass[statsClass] * (GetActualLevel() + statbonus);
     int itembonus = GetItemsBonus(ATTRIBUTE_MANA) + manabylevel;
-    int maxmana = uFullManaBonus + pBaseManaByClass[classType] +
+    int maxmana = uFullManaBonus + pBaseManaByClass[statsClass] +
                   GetSkillBonus(ATTRIBUTE_MANA) + itembonus;
 
     if (maxmana < 0) // min of 0
@@ -2637,13 +2717,13 @@ int Character::GetSkillBonus(Attribute inSkill) const {
             return 0;
 
         case ATTRIBUTE_HEALTH: {
-            int base_value = pBaseHealthPerLevelByClass[classType];
+            int base_value = pBaseHealthPerLevelByClass[statsClassFor(classType)];
             int attrib_modif = GetBodybuilding();
             return base_value * attrib_modif;
         }
 
         case ATTRIBUTE_MANA: {
-            int base_value = pBaseManaPerLevelByClass[classType];
+            int base_value = pBaseManaPerLevelByClass[statsClassFor(classType)];
             int attrib_modif = GetMeditation();
             return base_value * attrib_modif;
         }
@@ -2949,8 +3029,16 @@ void Character::ChangeClass(Class cls) {
     experience = 251ll + grng->random(100);
     uBirthYear = 1147 - grng->random(6);
 
+    const CampaignClassRules *rules = campaignRules().classRules(classType);
     for (Skill i : allVisibleSkills()) {
-        if (pSkillAvailabilityPerClass[std::to_underlying(classType) / 4][i] != SKILL_AFFINITY_PRIMARY) {
+        bool isStartingSkill = false;
+        if (rules) {
+            isStartingSkill = std::ranges::find(rules->fixedSkills, i) != rules->fixedSkills.end() ||
+                              std::ranges::find(rules->defaultChoiceSkills, i) != rules->defaultChoiceSkills.end();
+        } else {
+            isStartingSkill = pSkillAvailabilityPerClass[std::to_underlying(classType) / 4][i] == SKILL_AFFINITY_PRIMARY;
+        }
+        if (!isStartingSkill) {
             setSkillValue(i, CombinedSkillValue());
         } else {
             setSkillValue(i, CombinedSkillValue::novice());
@@ -2963,6 +3051,27 @@ void Character::ChangeClass(Class cls) {
 
 //----- (004903C9) --------------------------------------------------------
 Skill Character::GetSkillIdxByOrder(signed int order) {
+    if (const CampaignClassRules *rules = campaignRules().classRules(classType)) {
+        if (order == 0 || order == 1)
+            return order < static_cast<int>(rules->fixedSkills.size()) ? rules->fixedSkills[order] : SKILL_INVALID;
+        if (order == 2 || order == 3) {
+            int activeIndex = 0;
+            for (Skill skill : rules->choiceSkills) {
+                if (!pActiveSkills[skill])
+                    continue;
+                if (activeIndex == order - 2)
+                    return skill;
+                activeIndex++;
+            }
+            return SKILL_INVALID;
+        }
+        if (order >= 4 && order <= 12) {
+            size_t index = static_cast<size_t>(order - 4);
+            return index < rules->choiceSkills.size() ? rules->choiceSkills[index] : SKILL_INVALID;
+        }
+        return SKILL_INVALID;
+    }
+
     int counter;
     bool canBeInactive;
     SkillAffinity requiredValue;
@@ -3668,6 +3777,11 @@ static void useOtherItem(int targetCharacter) {
 }
 
 void useHeldItem(int targetCharacter) {
+    if (!pParty->pCharacters[targetCharacter].canUseItem(pParty->pPickedItem)) {
+        engine->_statusBar->setEvent(LSTR_S_CAN_NOT_BE_USED_THAT_WAY, pParty->pPickedItem.GetDisplayName());
+        pAudioPlayer->playUISound(SOUND_error);
+        return;
+    }
     if (pParty->pPickedItem.isReagent()) {
         useReagent(targetCharacter);
     } else if (isDrinkablePotion(pParty->pPickedItem.itemId)) {
@@ -4354,7 +4468,7 @@ void Character::_42ECB5_CharacterAttacksActor() {
                 } else {
                     wand_item_id = main_hand->itemId;
                 }
-            } else if (isAncientWeapon(main_hand->itemId)) {
+            } else if (isFirearm(main_hand->itemId)) {
                 laser_weapon_item_id = main_hand->itemId;
             }
         }
@@ -4459,7 +4573,7 @@ void Character::_42ECB5_CharacterAttacksActor() {
             pAudioPlayer->playUISound(SOUND_swing_with_blunt_weapon03);
             break;
         case SKILL_BLASTER:
-            pAudioPlayer->playUISound(SOUND_shoot_blaster01);
+            pAudioPlayer->playUISound(laser_weapon_item_id == ITEM_CAMPAIGN_MATCHLOCK ? SOUND_fireBall : SOUND_shoot_blaster01);
             break;
         default:
             break;

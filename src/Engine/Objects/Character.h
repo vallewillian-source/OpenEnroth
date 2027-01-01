@@ -214,6 +214,22 @@ class Character {
     bool CanSteal() const;
     bool CanEquip_RaceAndAlignmentCheck(ItemId uItemID) const;
 
+    /**
+     * Checks whether this character may equip or use the item: the MM7 race, alignment and skill rules, plus the
+     * item rules of the character's campaign class, if any.
+     *
+     * @param item                      Item to check.
+     * @return                          Whether the character can equip or use the item.
+     */
+    bool canUseItem(const Item &item) const;
+
+    /**
+     * Gives a campaign-class character the starting items and spells from the campaign profile. Equipped starting
+     * items are checked with canUseItem(), and items the character cannot equip go to the bag. Does nothing for MM7
+     * classes and skips the items the character already has.
+     */
+    void applyCampaignStartingRules();
+
     // TODO(captainurist): make `blockable` a bool, which is what callers already pass as 0 and 1. The
     // SetCond*WithBlockCheck wrappers below are only ever called with false.
     /**

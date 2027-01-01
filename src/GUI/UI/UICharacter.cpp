@@ -895,8 +895,6 @@ void OnPaperdollLeftClick() {
     if (mainhandequip && mainhandequip->type() == ITEM_TYPE_TWO_HANDED)
         twohandedequip = mainhandequip;
 
-    ItemId pickeditem = pParty->pPickedItem.itemId;
-
     if (pParty->pPickedItem.itemId != ITEM_NULL) { // hold item
         pEquipType = pParty->pPickedItem.type();
         pSkillType = pParty->pPickedItem.skill();
@@ -909,8 +907,6 @@ void OnPaperdollLeftClick() {
 
                     return;
                 }
-
-                pickeditem = pParty->pPickedItem.itemId;
             }
         } else {
             if ((pSkillType == SKILL_SHIELD || pSkillType == SKILL_SWORD || pSkillType == SKILL_DAGGER) && mainhandequip &&
@@ -923,7 +919,7 @@ void OnPaperdollLeftClick() {
             }
         }
 
-        if (!pParty->activeCharacter().CanEquip_RaceAndAlignmentCheck(pickeditem)) { // special item checks
+        if (!pParty->activeCharacter().canUseItem(pParty->pPickedItem)) {
             pParty->activeCharacter().playReaction(SPEECH_CANT_EQUIP);
             return;
         }
@@ -937,11 +933,6 @@ void OnPaperdollLeftClick() {
             case ITEM_TYPE_GAUNTLETS:
             case ITEM_TYPE_BOOTS:
             case ITEM_TYPE_AMULET: {
-                if (!pParty->activeCharacter().HasSkill(pSkillType)) { // hasnt got the skill to use that
-                    pParty->activeCharacter().playReaction(SPEECH_CANT_EQUIP);
-                    return;
-                }
-
                 if (pParty->activeCharacter().hasUnderwaterSuitEquipped() && (pEquipType != ITEM_TYPE_ARMOUR || engine->IsUnderwater())) { // cant put anything on wearing wetsuit
                     pAudioPlayer->playUISound(SOUND_error);
                     return;
@@ -1038,10 +1029,6 @@ void OnPaperdollLeftClick() {
                     pAudioPlayer->playUISound(SOUND_error);
                     return;
                 }
-                if (!pParty->activeCharacter().HasSkill(pSkillType)) {
-                    pParty->activeCharacter().playReaction(SPEECH_CANT_EQUIP);
-                    return;
-                }
                 if (shieldequip) {
                     Item tmp = pParty->activeCharacter().inventory.take(shieldequip);
                     pParty->activeCharacter().inventory.equip(ITEM_SLOT_OFF_HAND, pParty->takeHoldingItem());
@@ -1064,12 +1051,8 @@ void OnPaperdollLeftClick() {
                 return;
             case ITEM_TYPE_SINGLE_HANDED:
             case ITEM_TYPE_WAND:
-                if (pParty->activeCharacter().hasUnderwaterSuitEquipped() && !isAncientWeapon(pParty->pPickedItem.itemId)) {
+                if (pParty->activeCharacter().hasUnderwaterSuitEquipped() && !isFirearm(pParty->pPickedItem.itemId)) {
                     pAudioPlayer->playUISound(SOUND_error);
-                    return;
-                }
-                if (!pParty->activeCharacter().HasSkill(pSkillType)) {
-                    pParty->activeCharacter().playReaction(SPEECH_CANT_EQUIP);
                     return;
                 }
                 // dagger at expert or sword at master in left hand
@@ -1114,10 +1097,6 @@ void OnPaperdollLeftClick() {
             case ITEM_TYPE_TWO_HANDED:
                 if (pParty->activeCharacter().hasUnderwaterSuitEquipped()) {
                     pAudioPlayer->playUISound(SOUND_error);
-                    return;
-                }
-                if (!pParty->activeCharacter().HasSkill(pSkillType)) {
-                    pParty->activeCharacter().playReaction(SPEECH_CANT_EQUIP);
                     return;
                 }
                 if (mainhandequip) {
