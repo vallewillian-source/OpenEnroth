@@ -26,4 +26,8 @@ class ModConfig : public ConfigSection {
     ConfigEntry<std::string> Packages = {this, "packages", "",
         "Comma separated list of mod package folder names to load from the mods folder, in load order. "
         "Only the listed packages are loaded. Changes take effect after restarting the game."};
+
+    ConfigEntry<bool> Campaign1567 = {this, "campaign_1567", false,
+        "Enable the 1567 campaign profile, which uses a five-member party and marks campaign saves. "
+        "Changes take effect after restarting the game."};
 };

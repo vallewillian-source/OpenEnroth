@@ -10,7 +10,7 @@ enum class ObjectType {
     OBJECT_Door = 0x1,       // Pid id is index in pIndoor->pDoors.
     OBJECT_Sprite = 0x2,     // Pid id is index in pSpriteObjects array.
     OBJECT_Actor = 0x3,      // Pid id is index in pActors array.
-    OBJECT_Character = 0x4,  // Pid id is character index in [0..3].
+    OBJECT_Character = 0x4,  // Pid id is a character index, or party size + hireling index for hirelings.
     OBJECT_Decoration = 0x5, // Pid id is index in pLevelDecorations array.
     OBJECT_Face = 0x6,       // Pid id is the face index in the current location.
     OBJECT_Light = 0x7,
@@ -43,7 +43,7 @@ class Pid {
     }
 
     static constexpr Pid character(int id) {
-        assert(id >= 0 && id <= 5); // TODO(captainurist): Should be <= 3, but 4-5 are used for hirelings in UIMSG_OnCastTownPortal.
+        assert(id >= 0 && id <= 6); // Up to 5 party members plus 2 hirelings, used by UIMSG_OnCastTownPortal.
         return Pid(OBJECT_Character, id);
     }
 

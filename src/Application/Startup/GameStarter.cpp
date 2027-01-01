@@ -197,6 +197,7 @@ void GameStarter::initialize() {
     // Init engine.
     _engine = std::make_unique<Engine>(_config, *_overlaySystem);
     ::engine = _engine.get();
+    _engine->setCampaignRules(_modSystem->campaignRules());
     _engine->resources()->setBitmapOverride(_modSystem->bitmapOverride());
     _engine->Initialize();
 

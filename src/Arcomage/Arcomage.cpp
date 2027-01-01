@@ -2810,14 +2810,14 @@ void GameResultsApply() {
         if (tavern_num == allArcomageTaverns().size())
             pParty->_questBits.set(QBIT_ARCOMAGE_CHAMPION);
 
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < pParty->pCharacters.size(); ++i)
             if (!pParty->pCharacters[i]._achievedAwardsBits[AWARD_FINE])
                 pParty->pCharacters[i]._achievedAwardsBits.set(AWARD_ARCOMAGE_WINS);
         ++pParty->uNumArcomageWins;
         if (pParty->uNumArcomageWins > 1000000)
             pParty->uNumArcomageWins = 1000000;
     } else { // loss or draw
-        for (int i = 0; i < 4; ++i)
+        for (int i = 0; i < pParty->pCharacters.size(); ++i)
             if (!pParty->pCharacters[i]._achievedAwardsBits[AWARD_FINE])
                 pParty->pCharacters[i]._achievedAwardsBits.set(AWARD_ARCOMAGE_LOSES);
         ++pParty->uNumArcomageLoses;

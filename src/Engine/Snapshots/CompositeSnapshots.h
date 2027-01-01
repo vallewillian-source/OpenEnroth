@@ -132,6 +132,13 @@ void serialize(const OutdoorDelta_MM7 &src, OutputStream *dst);
 void deserialize(InputStream &src, OutdoorDelta_MM7 *dst, ContextTag<OutdoorLocation_MM7> ctx);
 
 
+struct CampaignMarker_1567 {
+    std::array<char, 8> magic;
+    uint32_t version;
+};
+static_assert(sizeof(CampaignMarker_1567) == 12);
+MM_DECLARE_MEMCOPY_SERIALIZABLE(CampaignMarker_1567)
+
 struct SaveGame_MM7 {
     SaveGameHeader_MM7 header; // In header.bin.
     Party_MM7 party; // In party.bin.
@@ -142,12 +149,23 @@ struct SaveGame_MM7 {
     std::unordered_map<std::string, Blob> mapDeltas; // Map deltas by name (e.g. "out01.ddm", "d29.dlv").
     std::unordered_map<std::pair<int, int>, Blob> lloydImages; // Lloyd's Beacon images as PCX blobs, by {playerIndex, beaconIndex}.
     Blob thumbnail; // In image.pcx - save thumbnail.
+
+    bool campaign = false; // Campaign marker present. The campaign entries below are valid when set.
+    Character_MM7 fifthCharacter = {};
+    int32_t fifthTurnBasedRecoveryTime = 0;
+    std::array<Blob, 5> fifthLloydImages; // Lloyd's Beacon images of the fifth character as PCX blobs.
 };
 
 void snapshot(const SaveGame &src, SaveGame_MM7 *dst);
 void reconstruct(const SaveGame_MM7 &src, SaveGame *dst);
 void serialize(const SaveGame_MM7 &src, Blob *dst);
 void deserialize(const Blob &src, SaveGame_MM7 *dst);
+
+/**
+ * @param src                       Save file contents.
+ * @return                          Whether the save carries the 1567 campaign marker or campaign party entry.
+ */
+bool isCampaignSave(const Blob &src);
 
 
 struct SaveGameLite_MM7 {

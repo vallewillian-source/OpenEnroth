@@ -9,6 +9,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/EngineCallObserver.h"
+#include "Engine/ModHooks/CampaignRules.h"
 #include "Engine/AssetsManager.h"
 #include "Engine/Data/AwardEnums.h"
 #include "Engine/Spells/CastSpellInfo.h"
@@ -3973,7 +3974,8 @@ void DamageCharacterFromMonster(Pid uObjID, ActorAbility dmgSource, signed int t
                     playerPtr = &pParty->pCharacters[id];
                 } else {
                     // for rare instances where party is "dead" at this point but still being damaged
-                    playerPtr = &pParty->pCharacters[grng->random(3)];
+                    int fallbackCount = campaignRules().enabled() ? pParty->pCharacters.size() : 3;
+                    playerPtr = &pParty->pCharacters[grng->random(fallbackCount)];
                 }
             }
 

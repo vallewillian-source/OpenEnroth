@@ -1,5 +1,6 @@
 #include "CompositeSnapshots.h"
 
+#include <cassert>
 #include <string>
 #include <algorithm>
 #include <numeric>
@@ -21,6 +22,7 @@
 #include "Engine/Objects/Actor.h"
 #include "Engine/Tables/ItemTable.h"
 #include "Engine/Engine.h"
+#include "Engine/ModHooks/CampaignRules.h"
 #include "Engine/Party.h"
 #include "Engine/SaveLoad.h"
 #include "Engine/Data/TileEnumFunctions.h"
@@ -36,6 +38,7 @@
 #include "Utility/Exception.h"
 #include "Utility/Memory/MemSet.h"
 #include "Utility/Streams/BlobOutputStream.h"
+#include "Utility/Streams/MemoryInputStream.h"
 
 #include "Engine/Graphics/Image.h"
 
@@ -734,6 +737,64 @@ void deserialize(InputStream &src, OutdoorDelta_MM7 *dst, ContextTag<OutdoorLoca
     deserialize(src, &dst->weather);
 }
 
+static constexpr std::array<char, 8> campaignSaveMagic = {'O', 'E', '1', '5', '6', '7', 'C', '\0'};
+static constexpr std::array<char, 8> campaignPartyMagic = {'O', 'E', '1', '5', '6', '7', 'P', '\0'};
+static constexpr uint32_t campaignSaveVersion = 1;
+static constexpr std::string_view campaignMarkerEntry = "campaign1567.bin";
+static constexpr std::string_view campaignPartyEntry = "party5.bin";
+
+static Blob serializeCampaignPartyExtra(const SaveGame_MM7 &src) {
+    Blob blob;
+    BlobOutputStream stream(&blob);
+    serialize(campaignPartyMagic, &stream);
+    serialize(campaignSaveVersion, &stream);
+    serialize(src.fifthCharacter, &stream);
+    serialize(src.fifthTurnBasedRecoveryTime, &stream);
+    for (const Blob &image : src.fifthLloydImages) {
+        uint32_t size = image.size();
+        serialize(size, &stream);
+        if (size)
+            stream.write(image.data(), size);
+    }
+    stream.close();
+    return blob;
+}
+
+static void deserializeCampaignPartyExtra(const Blob &blob, SaveGame_MM7 *dst) {
+    MemoryInputStream stream(blob.data(), blob.size());
+
+    std::array<char, 8> magic;
+    uint32_t version = 0;
+    deserialize(stream, &magic);
+    deserialize(stream, &version);
+    if (magic != campaignPartyMagic || version != campaignSaveVersion)
+        throw Exception("Unsupported 1567 campaign party data");
+
+    deserialize(stream, &dst->fifthCharacter);
+    deserialize(stream, &dst->fifthTurnBasedRecoveryTime);
+    for (Blob &image : dst->fifthLloydImages) {
+        uint32_t size = 0;
+        deserialize(stream, &size);
+        if (size > static_cast<uint64_t>(stream.size() - stream.position()))
+            throw Exception("Corrupted 1567 campaign Lloyd Beacon image");
+        image = Blob::read(&stream, size);
+    }
+    if (stream.position() != stream.size())
+        throw Exception("Trailing data in 1567 campaign party data");
+}
+
+static void deserializeCampaignMarker(const Blob &blob) {
+    CampaignMarker_1567 marker;
+    deserialize(blob, &marker);
+    if (marker.magic != campaignSaveMagic || marker.version != campaignSaveVersion)
+        throw Exception("Unsupported 1567 campaign save marker");
+}
+
+bool isCampaignSave(const Blob &src) {
+    LodReader lodReader(Blob::share(src), LOD_ALLOW_DUPLICATES);
+    return lodReader.exists(campaignMarkerEntry) || lodReader.exists(campaignPartyEntry);
+}
+
 void snapshot(const SaveGame &src, SaveGame_MM7 *dst) {
     snapshot(src.header, &dst->header);
     snapshot(src.party, &dst->party);
@@ -747,15 +808,28 @@ void snapshot(const SaveGame &src, SaveGame_MM7 *dst) {
     for (const auto &[key, value] : src.mapDeltas)
         dst->mapDeltas[key] = Blob::share(value);
 
+    dst->campaign = campaignRules().enabled();
+    assert(dst->campaign == (src.party.pCharacters.size() > 4));
+    if (dst->campaign) {
+        snapshot(src.party.pCharacters[4], &dst->fifthCharacter);
+        dst->fifthTurnBasedRecoveryTime = src.party.pTurnBasedCharacterRecoveryTimes[4].ticks();
+    }
+
     // Encode Lloyd's Beacon images from party.
     dst->lloydImages.clear();
-    for (int i = 0; i < 4; i++) {
+    for (Blob &image : dst->fifthLloydImages)
+        image = Blob();
+    for (int i = 0; i < src.party.pCharacters.size(); i++) {
         for (int j = 0; j < 5; j++) {
             if (!src.party.pCharacters[i].vBeacons[j])
                 continue;
             const LloydBeacon &beacon = *src.party.pCharacters[i].vBeacons[j];
-            if (beacon.uBeaconTime.isValid() && beacon.image != nullptr)
+            if (!beacon.uBeaconTime.isValid() || beacon.image == nullptr)
+                continue;
+            if (i < 4)
                 dst->lloydImages[{i, j}] = pcx::encode(beacon.image->rgba());
+            else
+                dst->fifthLloydImages[j] = pcx::encode(beacon.image->rgba());
         }
     }
 
@@ -763,6 +837,12 @@ void snapshot(const SaveGame &src, SaveGame_MM7 *dst) {
 }
 
 void reconstruct(const SaveGame_MM7 &src, SaveGame *dst) {
+    if (src.campaign != campaignRules().enabled()) {
+        if (src.campaign)
+            throw Exception("Save belongs to the 1567 campaign, enable [mods] campaign_1567 to load it");
+        throw Exception("Save was made without the 1567 campaign and cannot be loaded with it");
+    }
+
     reconstruct(src.header, &dst->header);
     reconstruct(src.party, &dst->party);
     reconstruct(src.eventTimer, &dst->eventTimer);
@@ -770,18 +850,31 @@ void reconstruct(const SaveGame_MM7 &src, SaveGame *dst) {
     reconstruct(src.npcData, &dst->npcData);
     reconstruct(src.npcGroups, &dst->npcGroups);
 
+    if (src.campaign) {
+        if (dst->party.pCharacters.size() <= 4)
+            throw Exception("1567 campaign save requires a five-member party");
+        reconstruct(src.fifthCharacter, &dst->party.pCharacters[4], tags::context(4));
+        dst->party.pTurnBasedCharacterRecoveryTimes[4] = Duration::fromTicks(src.fifthTurnBasedRecoveryTime);
+    }
+
     // Share map deltas.
     dst->mapDeltas.clear();
     for (const auto &[key, value] : src.mapDeltas)
         dst->mapDeltas[key] = Blob::share(value);
 
     // Decode Lloyd's Beacon images into party.
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < dst->party.pCharacters.size(); i++) {
         for (int j = 0; j < 5; j++) {
             if (!dst->party.pCharacters[i].vBeacons[j])
                 continue;
             LloydBeacon &beacon = *dst->party.pCharacters[i].vBeacons[j];
-            beacon.image = GraphicsImage::Create(pcx::decode(src.lloydImages.at({i, j})));
+            if (i < 4) {
+                beacon.image = GraphicsImage::Create(pcx::decode(src.lloydImages.at({i, j})));
+            } else {
+                if (!src.fifthLloydImages[j])
+                    throw Exception("Missing Lloyd Beacon image for the fifth character");
+                beacon.image = GraphicsImage::Create(pcx::decode(src.fifthLloydImages[j]));
+            }
         }
     }
 
@@ -809,6 +902,14 @@ void serialize(const SaveGame_MM7 &src, Blob *dst) {
 
     for (const auto &[key, blob] : src.lloydImages)
         lodWriter.write(fmt::format("lloyd{}{}.pcx", key.first + 1, key.second + 1), blob);
+
+    if (src.campaign) {
+        CampaignMarker_1567 marker;
+        marker.magic = campaignSaveMagic;
+        marker.version = campaignSaveVersion;
+        lodWriter.write(campaignMarkerEntry, toBlob(marker));
+        lodWriter.write(campaignPartyEntry, serializeCampaignPartyExtra(src));
+    }
 
     lodWriter.write("image.pcx", src.thumbnail);
 
@@ -844,6 +945,21 @@ void deserialize(const Blob &src, SaveGame_MM7 *dst) {
             if (lodReader.exists(name))
                 dst->lloydImages[{i, j}] = lodReader.read(name);
         }
+    }
+
+    dst->campaign = false;
+    dst->fifthCharacter = {};
+    dst->fifthTurnBasedRecoveryTime = 0;
+    for (Blob &image : dst->fifthLloydImages)
+        image = Blob();
+    const bool hasMarker = lodReader.exists(campaignMarkerEntry);
+    const bool hasPartyExtra = lodReader.exists(campaignPartyEntry);
+    if (hasMarker != hasPartyExtra)
+        throw Exception("Incomplete 1567 campaign save data");
+    if (hasMarker) {
+        deserializeCampaignMarker(lodReader.read(campaignMarkerEntry));
+        deserializeCampaignPartyExtra(lodReader.read(campaignPartyEntry), dst);
+        dst->campaign = true;
     }
 
     dst->thumbnail = lodReader.read("image.pcx");

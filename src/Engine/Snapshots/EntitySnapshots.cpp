@@ -605,7 +605,8 @@ void snapshot(const Party &src, Party_MM7 *dst) {
     dst->alignment = align;
 
     snapshot(src.pPartyBuffs, &dst->partyBuffs);
-    snapshot(src.pCharacters, &dst->characters);
+    for (int i = 0; i < 4; i++)
+        snapshot(src.pCharacters[i], &dst->characters[i]);
     snapshot(src.pHirelings, &dst->hirelings);
 
     // Vanilla stored NPC sacrifice status in NPC evt values.
@@ -633,7 +634,8 @@ void snapshot(const Party &src, Party_MM7 *dst) {
     dst->armageddonTimer = src.armageddon_timer.ticks();
     dst->armageddonDamage = src.armageddonDamage;
 
-    snapshot(src.pTurnBasedCharacterRecoveryTimes, &dst->turnBasedPlayerRecoveryTimes);
+    for (int i = 0; i < 4; i++)
+        snapshot(src.pTurnBasedCharacterRecoveryTimes[i], &dst->turnBasedPlayerRecoveryTimes[i]);
     snapshot(src.InTheShopFlags, &dst->inTheShopFlags);
 
     dst->fine = src.uFine;
@@ -759,7 +761,8 @@ void reconstruct(const Party_MM7 &src, Party *dst) {
     dst->armageddon_timer = Duration::fromTicks(src.armageddonTimer);
     dst->armageddonDamage = src.armageddonDamage;
 
-    reconstruct(src.turnBasedPlayerRecoveryTimes, &dst->pTurnBasedCharacterRecoveryTimes);
+    for (int i = 0; i < 4; i++)
+        reconstruct(src.turnBasedPlayerRecoveryTimes[i], &dst->pTurnBasedCharacterRecoveryTimes[i]);
     reconstruct(src.inTheShopFlags, &dst->InTheShopFlags);
 
     dst->uFine = src.fine;

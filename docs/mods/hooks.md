@@ -4,7 +4,7 @@ A hook is a point where the engine calls into mod code or where the engine treat
 
 Every PR that adds or changes a hook updates this file in the same PR.
 
-Line numbers are from 2026-12-31 and will move. Function names are the stable reference.
+Line numbers are from 2027-01-01 and will move. Function names are the stable reference.
 
 ## BitmapOverride: world textures
 
@@ -45,6 +45,28 @@ Contract:
 - The pointer is null when `static_models` is off or no package lists any model. With a null pointer nothing is drawn and the frame is unchanged.
 - Missing or invalid `models.json` or `.glb` files produce a warning and are skipped. The game keeps running.
 - Before drawing, the model bounds are tested against the camera frustum and the near and far clip distances. Back faces are culled and depth testing is enabled. The shader uses the same sun, fog and gamma as the outdoor buildings.
+
+## CampaignRules: 1567 campaign profile
+
+| Item | Value |
+|---|---|
+| Interface | `src/Engine/ModHooks/CampaignRules.h`, `CampaignRules` |
+| Engine call sites | `PartyMembers` in `src/Engine/PartyMembers.h`, `Party::Reset` and `Party::createDefaultParty` in `src/Engine/Party.cpp`, target selection in `src/Engine/Objects/Character.cpp` and `src/Engine/Evt/EvtInterpreter.cpp`, save validation in `src/Engine/SaveLoad.cpp` and `src/Engine/Snapshots/CompositeSnapshots.cpp` |
+| Owner | Engine party and save code |
+| Implementation | `Campaign1567Rules` in `src/Mods/Campaign1567/Campaign1567Rules.cpp`, created by `ModSystem` |
+| Installed by | `GameStarter::initialize()` in `src/Application/Startup/GameStarter.cpp`, through `Engine::setCampaignRules()` before `Engine::Initialize()` creates the party |
+| Config | `[mods] campaign_1567` in `src/Mods/ModConfig.h`, false by default |
+| Tests | None yet. |
+
+Contract:
+
+- `campaignRules()` returns the installed profile, or the MM7 defaults when the campaign is off. The engine calls it without checking for null, so disabled behavior stays in one place.
+- `partySize()` is 4 for MM7 and 5 for the campaign. `PartyMembers` reads it when the party is constructed, so the size is fixed before `new Party()` and every other party limit uses the container `size()`.
+- `extraFaces()` is empty for MM7. The campaign returns faces 25 to 29, each with the class and sex of its paired character.
+- `classForFace()` and `faceForClass()` implement the class and face pairing of decision D4. They return nullopt for faces or classes without a pair.
+- `classRules()` returns null for MM7 classes and when the campaign is off. For a campaign class it returns the base MM7 class used for health and mana, fixed and choice skills, default choices, specialty skills, mastery caps, starting items and their slots, starting spells and the firearm, armor, magic, scroll and cuirass rules.
+- Without the campaign the engine keeps MM7 random draw counts and intervals, including the extra `random(3)` fallback in `Character.cpp`. With the campaign, random targets include the fifth member.
+- Saves without the campaign write no extra entries and keep the `party.bin` layout checked at `0x16238` bytes. Campaign saves add `campaign1567.bin`, a versioned marker, and `party5.bin`, a versioned entry holding the fifth `Character_MM7`, its turn-based recovery time and its Lloyd Beacon PCX images. A campaign save is rejected without the campaign and a save without the marker is rejected with it, without modifying the save file and before the loaded state replaces the current game.
 
 ## Mods config exclusion: traces
 

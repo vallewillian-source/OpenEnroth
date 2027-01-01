@@ -36,6 +36,7 @@ class GUIMessageQueue;
 class ResourceManager;
 class StatusBar;
 class EngineCallObserver;
+class CampaignRules;
 struct IndoorLocation;
 struct OutdoorLocation;
 struct LightsStack_StationaryLight_;
@@ -130,6 +131,18 @@ class Engine {
     inline bool IsFog() const { return is_fog; }
     inline void SetFog(bool is_fog) { this->is_fog = is_fog; } // fog off rather than on??
 
+    /**
+     * Installs the campaign profile used for parties and saves. Must be set before the party is created.
+     *
+     * @param rules                     Campaign rules owned by ModSystem, or null for MM7 behavior.
+     */
+    void setCampaignRules(const CampaignRules *rules) { _campaignRules = rules; }
+
+    /**
+     * @return                          Installed campaign profile, or null for MM7 behavior.
+     */
+    const CampaignRules *campaignRules() const { return _campaignRules; }
+
     void toggleOverlays();
     void disableOverlays();
 
@@ -167,6 +180,7 @@ class Engine {
 
  private:
     std::unique_ptr<ResourceManager> _resourceManager;
+    const CampaignRules *_campaignRules = nullptr;
 };
 
 extern Engine *engine;

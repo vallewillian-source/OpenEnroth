@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "Mods/AssetPacks/AssetPackBitmaps.h"
+#include "Mods/Campaign1567/Campaign1567Rules.h"
 #include "Mods/Models/ModelPackages.h"
 
 ModSystem::ModSystem(Config *config) : _config(config) {}
@@ -14,18 +15,24 @@ ModSystem::~ModSystem() = default;
 void ModSystem::load(const FileSystem *fs) {
     _packages.clear();
     _assetPackBitmaps.reset();
+    _campaign1567.reset();
     _modelPackages.reset();
 
-    if (!_config.AssetPacks.value() && !_config.StaticModels.value())
+    const bool loadPackages = _config.AssetPacks.value() || _config.StaticModels.value();
+    if (!loadPackages && !_config.Campaign1567.value())
         return;
 
-    _packages = discoverModPackages(fs, parseModPackageList(_config.Packages.value()));
+    if (loadPackages)
+        _packages = discoverModPackages(fs, parseModPackageList(_config.Packages.value()));
 
     if (_config.AssetPacks.value()) {
         auto assetPackBitmaps = std::make_unique<AssetPackBitmaps>(fs, _packages);
         if (!assetPackBitmaps->empty())
             _assetPackBitmaps = std::move(assetPackBitmaps);
     }
+
+    if (_config.Campaign1567.value())
+        _campaign1567 = std::make_unique<Campaign1567Rules>();
 
     if (_config.StaticModels.value()) {
         auto modelPackages = std::make_unique<ModelPackages>(fs, _packages);
@@ -44,4 +51,8 @@ BitmapOverride *ModSystem::bitmapOverride() const {
 
 StaticModelSource *ModSystem::staticModelSource() const {
     return _modelPackages.get();
+}
+
+const CampaignRules *ModSystem::campaignRules() const {
+    return _campaign1567.get();
 }

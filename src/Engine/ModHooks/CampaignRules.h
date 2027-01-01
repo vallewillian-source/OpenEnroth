@@ -1,0 +1,101 @@
+#pragma once
+
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <vector>
+
+#include "Engine/Objects/CharacterEnums.h"
+#include "Engine/Objects/ItemEnums.h"
+#include "Engine/Spells/SpellEnums.h"
+
+/**
+ * Campaign face added after the twenty MM7 faces.
+ */
+struct CampaignFaceRules {
+    int face = 0; // Value of Character::uCurrentFace, from 25 to 29.
+    Class classType = CLASS_KNIGHT; // Class paired with this face.
+    Sex sex = SEX_MALE; // Sex used to pick a reused MM7 voice.
+};
+
+/**
+ * Item a campaign class starts with.
+ */
+struct CampaignStartingItem {
+    ItemId itemId = ITEM_NULL;
+    ItemSlot slot = ITEM_SLOT_INVALID; // Equipped slot, or ITEM_SLOT_INVALID when the item starts in the bag.
+};
+
+/**
+ * Rules of one campaign class.
+ */
+struct CampaignClassRules {
+    Class baseClass = CLASS_KNIGHT; // MM7 class whose health, mana and initial stats the class uses.
+    std::vector<Skill> fixedSkills;
+    std::vector<Skill> choiceSkills;
+    std::vector<Skill> defaultChoiceSkills;
+    std::vector<Skill> specialtySkills; // Skills whose cap is specialtyMasteryCap, all other skills use otherMasteryCap.
+    std::vector<CampaignStartingItem> startingItems;
+    std::vector<SpellId> startingSpells;
+    Mastery specialtyMasteryCap = MASTERY_MASTER;
+    Mastery otherMasteryCap = MASTERY_EXPERT;
+    bool allowsFirearms = true;
+    bool allowsArmor = true; // Covers armor, shield, helmet, boots and gloves.
+    bool allowsMagic = true; // Whether the class can learn magic skills.
+    bool allowsScrolls = true; // Whether the class can cast from spell scrolls.
+    bool allowsCuirass = false; // Whether the class can wear the campaign cuirass.
+};
+
+/**
+ * Profile of the 1567 campaign.
+ *
+ * The engine calls this wherever game behavior differs between MM7 and the campaign. The default implementation
+ * returns MM7 behavior and is used when the campaign is disabled.
+ */
+class CampaignRules {
+ public:
+    virtual ~CampaignRules() = default;
+
+    /**
+     * @return                          Whether the campaign profile is enabled.
+     */
+    virtual bool enabled() const = 0;
+
+    /**
+     * @return                          Party size, 4 for MM7 and 5 for the campaign.
+     */
+    virtual int partySize() const = 0;
+
+    /**
+     * @return                          Campaign-only faces in ascending order, empty for MM7.
+     */
+    virtual std::span<const CampaignFaceRules> extraFaces() const = 0;
+
+    /**
+     * @param face                      Value of Character::uCurrentFace.
+     * @return                          Class paired with a campaign face, or nullopt for an unpaired face.
+     */
+    virtual std::optional<Class> classForFace(int face) const = 0;
+
+    /**
+     * @param classType                 Character class.
+     * @return                          Campaign face paired with the class, or nullopt for an unpaired class.
+     */
+    virtual std::optional<int> faceForClass(Class classType) const = 0;
+
+    /**
+     * @param classType                 Character class.
+     * @return                          Rules of the campaign class, or null for an MM7 class or when disabled.
+     */
+    virtual const CampaignClassRules *classRules(Class classType) const = 0;
+};
+
+/**
+ * @return                              MM7 defaults used when no campaign rules are installed.
+ */
+const CampaignRules &defaultCampaignRules();
+
+/**
+ * @return                              Active campaign rules, or MM7 defaults when the campaign is off.
+ */
+const CampaignRules &campaignRules();

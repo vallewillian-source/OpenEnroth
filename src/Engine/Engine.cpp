@@ -34,6 +34,7 @@
 #include "Engine/Graphics/Weather.h"
 #include "Engine/Graphics/TurnBasedOverlay.h"
 #include "Engine/Localization.h"
+#include "Engine/ModHooks/CampaignRules.h"
 #include "Engine/Objects/Actor.h"
 #include "Engine/Objects/Chest.h"
 #include "Engine/Tables/ObjectTable.h"
@@ -134,6 +135,10 @@ torchB.icon->texture->GetWidth()) / 640.0f, 48 / 480.0f, icon->texture);
 
 Engine *engine;
 GameState uGameState;
+
+const CampaignRules &campaignRules() {
+    return engine && engine->campaignRules() ? *engine->campaignRules() : defaultCampaignRules();
+}
 
 void Engine::updateCamera() {
     pCamera3D->vCameraPos.x = pParty->pos.x - pParty->cameraDistance * cosf(2 * M_PI * pParty->_viewYaw / 2048.0);
