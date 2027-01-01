@@ -8,11 +8,37 @@ A mod package is a folder under `~/.openenroth/mods/<id>/` with a `mod.json` man
 ~/.openenroth/mods/example-texture/
   mod.json
   bitmaps/hhm3ch.png
+~/.openenroth/mods/1567-nau/
+  mod.json
+  models.json
+  models/caravela.glb
 ```
 
-`bitmaps/` is the only folder read today. A PNG in `bitmaps/` replaces the entry with the same name in `bitmaps.lod`, ignoring case and the `.png` suffix. The PNG must have the same width and height as the original.
+`bitmaps/` is read by the `AssetPacks` module. A PNG in `bitmaps/` replaces the entry with the same name in `bitmaps.lod`, ignoring case and the `.png` suffix. The PNG must have the same width and height as the original.
+
+`models/` is read by the `Models` module, which also needs a `models.json` file at the package root. Model files stay in `models/`. The GLB parser accepts one embedded buffer, triangle primitives with `POSITION`, `NORMAL`, `TEXCOORD_0` and indices, scene nodes with translation and rotation only, materials with base color, normal and metallic-roughness PNG images, and no extensions.
 
 Other folders, such as `sprites/` and `icons/`, produce a warning and are ignored. Sprites and icons need separate work because their pixels decide clicks.
+
+## Model list
+
+A package lists its models in `models.json`:
+
+```json
+{"models": [{"map": "out01.odm", "file": "models/caravela.glb",
+  "position": [19610, 2714, 0], "heading": 245, "scale": 100}]}
+```
+
+| Field | Rule |
+|---|---|
+| `map` | Required. Map file name as stored in the map table, such as `out01.odm`. |
+| `file` | Required. Relative path inside the package, starting with `models/`. |
+| `position` | Required. `[x, y, z]` in engine world units. 100 units equal one metre. |
+| `heading` | Required. Degrees, `0` points east and `90` points north. |
+| `scale` | Required. Engine units per glTF metre. Must be positive. |
+| Unknown field | Logs a warning. The entry is still used. |
+
+In the `.glb`, Y is up and the bow points to `-Z`. The engine converts glTF (x, y, z) to (x, -z, y), then scales, rotates by `heading` and translates by `position`. A model entry that fails validation is skipped with a warning and the other entries still load.
 
 ## Manifest
 
@@ -46,12 +72,14 @@ Packages are enabled by `[mods]` in `openenroth.ini`:
 ```ini
 [mods]
 asset_packs = true
-packages = example-texture
+static_models = true
+packages = example-texture, 1567-nau
 ```
 
 - `asset_packs` enables the texture module. The default is `false`.
+- `static_models` enables the 3D models module. The default is `false`.
 - `packages` is a comma-separated list of package folder names in load order. **Only packages listed in `packages` are loaded.** A folder that exists under `~/.openenroth/mods/` but is not listed is ignored.
-- Both options are needed to see a texture change. `asset_packs = false` leaves the module off even when `packages` lists package names.
+- Each module reads packages only when its own option is `true`. A module set to `false` stays off even when `packages` lists package names. With both modules off, the `mods` folder is not read.
 - Entries are trimmed, empty entries are dropped and a repeated name keeps its first occurrence.
 - Changes take effect after restarting the game.
 - With every module disabled the `mods` folder is not read and no hooks are installed.
@@ -62,6 +90,8 @@ packages = example-texture
 Packages load in the order they appear in `packages`. When two packages replace the same bitmap, the last package in the list wins. The log reports the conflict and the winning package. The engine's `MergingFileSystem` uses the opposite precedence, so do not assume its order here.
 
 Files in a `bitmaps` folder are sorted when indexed, so the result does not depend on the file system listing order. Two files in one package that differ only by case produce a warning and one of them is used.
+
+Model entries from all packages for the same map load in package order and each entry draws separately. A model file is read once per map entry, when the map is drawn for the first time.
 
 ## Behavior of bad packages and files
 
@@ -75,5 +105,9 @@ Loading a package never stops the game. Problems produce a log warning and the a
 | Unsupported folder in a package | Warning naming the folder. Its contents are not read. |
 | PNG unreadable, corrupt or wrong size | Warning with package, path, expected size and found size. The entry is removed from the index and the original bitmap is kept. The warning appears once. |
 | Package listed but missing | The package is skipped and the other listed packages still load. |
+| `models.json` unreadable, invalid or missing `models` | Warning naming the package and path. The package's models are skipped. |
+| Model entry with bad field or unsafe path | Warning naming the entry and reason. The entry is skipped. |
+| Model file missing, unreadable or invalid GLB | Warning naming the package, path and reason. The model is skipped. The warning appears once. |
+| Unsupported GLB feature, such as tangents, node scale, extensions or a non-PNG image | Warning naming the package, path and feature. The model is skipped. |
 
 PNG files are not decoded at load. The first request for a texture decodes its PNG. After a warning the bad entry is removed, so the message does not repeat on every draw.

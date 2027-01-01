@@ -18,13 +18,14 @@ Utility  <-  Library  <-  Engine/ModHooks  <-  Engine
 
 ## CMake targets
 
-- `engine_mod_hooks` in `src/Engine/ModHooks/CMakeLists.txt` is an interface target that depends only on `library_image` and `library_geometry`.
-- `mods` in `src/Mods/CMakeLists.txt` depends on `utility`, `library_config`, `library_json`, `library_filesystem_interface`, `library_logger`, `engine_mod_hooks` and `mods_assetpacks`. It does not depend on the engine target, so `src/Mods` compiles and is tested in `OpenEnroth_UnitTest` without the full engine.
-- A future module that needs the engine, such as `Models` or `VR`, can depend on it without creating a cycle between targets.
+- `engine_mod_hooks` in `src/Engine/ModHooks/CMakeLists.txt` is an interface target that depends only on `library_image`, `library_geometry` and `utility`.
+- `mods` in `src/Mods/CMakeLists.txt` depends on `utility`, `library_config`, `library_json`, `library_filesystem_interface`, `library_logger`, `engine_mod_hooks`, `mods_assetpacks` and `mods_models`. It does not depend on the engine target, so `src/Mods` compiles and is tested in `OpenEnroth_UnitTest` without the full engine.
+- `mods_models` in `src/Mods/Models/CMakeLists.txt` holds the restricted GLB reader and the package index for `models.json`. It depends on `library_json`, `library_filesystem_interface`, `library_logger`, `library_image` and `engine_mod_hooks`.
+- A future module that needs the engine, such as `VR`, can depend on it without creating a cycle between targets.
 
 ## Contracts
 
-From `src/Engine/ModHooks/BitmapOverride.h` and `src/Mods/ModSystem.h`:
+From `src/Engine/ModHooks/BitmapOverride.h`, `src/Engine/ModHooks/StaticModelSource.h` and `src/Mods/ModSystem.h`:
 
 ```cpp
 class BitmapOverride {
@@ -36,6 +37,15 @@ class BitmapOverride {
     virtual RgbaImage loadBitmap(std::string_view name, Sizei size) = 0;
 };
 
+class StaticModelSource {
+ public:
+    virtual ~StaticModelSource() = default;
+
+    // mapFileName: map table file name, e.g. "out01.odm".
+    // Returns models in engine world coordinates, Z up, +X east and +Y north.
+    virtual std::vector<StaticModel> modelsForMap(std::string_view mapFileName) = 0;
+};
+
 class ModSystem {
  public:
     explicit ModSystem(Config *config);        // Registers [mods].
@@ -44,6 +54,7 @@ class ModSystem {
     void load(const FileSystem *fs);           // fs must outlive the ModSystem.
     const std::vector<ModPackage> &packages() const;
     BitmapOverride *bitmapOverride() const;    // Null when there is nothing to replace.
+    StaticModelSource *staticModelSource() const; // Null when no package lists any model.
 };
 ```
 
@@ -51,16 +62,17 @@ class ModSystem {
 
 1. `GameStarter::initialize()` creates `GameConfig` and then `ModSystem`. The `[mods]` section must be registered before `openenroth.ini` is read.
 2. `openenroth.ini` is read and the logger starts.
-3. `ModSystem::load(ufs)` keeps the file system pointer. When a module is enabled it reads and validates every package in `packages` and builds the file index. No PNG is decoded here.
-4. The engine is created. `GameStarter` installs the hook with `resources()->setBitmapOverride(...)` before `Engine::Initialize()`.
+3. `ModSystem::load(ufs)` keeps the file system pointer. When a module is enabled it reads and validates every package in `packages` and builds the file index. `AssetPacks` indexes `bitmaps/` and `Models` reads `models.json`, without decoding any PNG or model here.
+4. The engine is created. `GameStarter` installs the bitmap hook with `resources()->setBitmapOverride(...)` before `Engine::Initialize()`, and installs the static model hook with `render->setStaticModelSource(...)` after renderer initialization.
 5. When the game requests a texture, `ResourceManager::bitmap()` reads the original first, passes its lower-case name and size to the hook and uses the PNG if it fits. It then applies saturation and lightness.
-6. On shutdown, the engine is destroyed before `ModSystem`, and `ModSystem` before the configuration and the file system.
+6. When the game draws an outdoor map, `OutdoorLocation::ExecDraw()` calls `render->DrawStaticModels()` after the buildings. `OpenGLStaticModels` asks `StaticModelSource::modelsForMap()` for the current map once, decodes the PNG images one at a time, uploads the mesh and textures with mipmaps and draws them. It releases the GPU resources when the map changes and when the shaders reload.
+7. On shutdown, the engine is destroyed before `ModSystem`, and `ModSystem` before the configuration and the file system.
 
 Step 5 reads the original first on purpose. It preserves the current behavior for missing textures and provides the expected size. `ResourceManager::bitmap()` asserts `replacement.size() == image.image.size()` after the hook returns a non-empty image. `AssetPackBitmaps` checks the size before returning and rejects mismatches with one warning.
 
 ## Lifetime
 
-`GameStarter` declares `_modSystem` right after `_config` in `src/Application/Startup/GameStarter.h`. Its destructor resets the engine and the other systems before member destruction starts. `_modSystem` is then destroyed before `_config` and the file system resources it uses. The engine holds a non-owning pointer to the hook, and `ModSystem` owns the `AssetPackBitmaps` object while that pointer can be used.
+`GameStarter` declares `_modSystem` right after `_config` in `src/Application/Startup/GameStarter.h`. Its destructor resets the engine and the other systems before member destruction starts. `_modSystem` is then destroyed before `_config` and the file system resources it uses. The engine and the renderer hold non-owning pointers to the hooks, and `ModSystem` owns the `AssetPackBitmaps` and `ModelPackages` objects while those pointers can be used.
 
 ## Isolation
 
@@ -68,5 +80,6 @@ Step 5 reads the original first on purpose. It preserves the current behavior fo
 - **Saves and snapshots:** The save format is untouched. No mod data is written, so a save made with mods opens without mods.
 - **Existing game tests:** They use in-memory user data and wipe it between tests, so a mod installed on the machine is invisible to them. The `ModTest` suite starts the real `GameStarter` with a temporary user folder and a package.
 - **File system during trace playback:** Playback swaps the global `ufs` for an in-memory file system. Package discovery receives a `const FileSystem *` and never reads the global `ufs`.
-- **Configuration:** `[mods]` is registered by `ModSystem` through `ModConfig`, without editing `GameConfig.h`. An upstream binary ignores the unknown section when reading `openenroth.ini` but removes it when saving the file on exit.
+- **Configuration:** `[mods]` is registered by `ModSystem` through `ModConfig`, without editing `GameConfig.h`. Each module option defaults to false, and a module that is off is not loaded or hooked. An upstream binary ignores the unknown section when reading `openenroth.ini` but removes it when saving the file on exit.
+- **Invalid model files:** A missing or invalid `models.json`, `.glb` or embedded PNG logs a warning and the affected model is skipped. The game keeps running and the frame is the same as without the model.
 - **Game data:** Only MM7 data was verified. MM6 and MM8 are not checked.

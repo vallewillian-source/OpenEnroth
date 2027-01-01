@@ -2,14 +2,14 @@
 
 This page records the technical path for the next mods and the engine traps already found in the code. It covers what the current foundation does not do yet.
 
-The current delivery replaces world bitmaps with images of the same size. Everything below is future work. Only MM7 data was checked.
+The current delivery replaces world bitmaps with images of the same size and draws static 3D models on outdoor maps. Everything below is future work. Only MM7 data was checked.
 
 ## Next hooks
 
 | Area | Where the hook will enter | Why it does not exist yet |
 |---|---|---|
 | HD textures | Separate logical size from real size in `GraphicsImage`, then extend the texture hook and the renderer texture arrays and shaders | Requires changes in `OpenGLRenderer.cpp` and two shaders, among the most active upstream files. The base is proven without it (decision 2). |
-| 3D models | Billboard creation and drawing, around `AddBillboardIfVisible()` | Models are outside this delivery. Packages only read `bitmaps/` today. |
+| 3D models | Billboard creation and drawing, around `AddBillboardIfVisible()` | Static world models are drawn now through `StaticModelSource`. Replacing actor and decoration billboards with models is future work. |
 | VR | Splitting scene preparation from drawing, per-eye cameras and `src/Mods/VR/` | VR is outside this delivery. The engine mixes one-time state updates with drawing. |
 | Lua game rules | Loading mod Lua scripts in `GameStarter` and `ScriptingSystem` | Lua is used only for debugging. Rule changes alter traces and need their own off-by-default option. |
 
@@ -32,12 +32,16 @@ The HD hook therefore enters around the texture upload and shader path, not only
 
 ## 3D models
 
+Static world models are available now. A package lists its `.glb` files in `models.json` and `ModelPackages` serves them to the renderer through `StaticModelSource`. `OpenGLRenderer::DrawStaticModels()` calls `OpenGLStaticModels`, which keeps the mesh and textures on the GPU per map and draws them after the outdoor buildings. The parser in `src/Mods/Models/` accepts a restricted GLB subset: triangles, normals, UVs, node translation and rotation and embedded PNG images.
+
+Actors and decorations below still render as billboards. Turning those billboards into 3D models is future work, and the traps below apply to it.
+
 - Actors, decorations and objects pass through `AddBillboardIfVisible()`. The call sites are `PrepareActorsDrawList()` in `src/Engine/Graphics/ActorSprites.cpp`, `OutdoorLocation::PrepareDecorationsRenderList_ODM()` and `OutdoorLocation::DrawSpriteObjects()` in `src/Engine/Graphics/Outdoor.cpp`, and `IndoorLocation::PrepareDecorationsRenderList_BLV()` in `src/Engine/Graphics/Indoor.cpp`.
 - Particles and the magic sphere do not pass through it. They use `MakeParticleBillboardAndPush()` and `BillboardSphereSpellFX()`.
 - Mouse selection reads the same billboard list. `Vis::PickBillboards_Mouse()`, `Vis::PickBillboards_Keyboard()` and `Vis::getActorsInViewport()` in `src/Engine/Graphics/Vis.cpp` depend on it. A 3D model must keep its entry in the billboard list and only change what is drawn.
 - The billboard list holds 500 entries, `pBillboardRenderList` in `OpenGLRenderer.cpp`. `PrepareActorsDrawList()` stops with `Billboards Full` when it is full.
 
-The model hook enters at billboard preparation or drawing once a model format and loader exist. It does not exist yet because models are not part of this delivery and packages only read `bitmaps/`. The `src/Mods/Models/` folder starts with the first model code.
+A billboard model hook will enter at billboard preparation or drawing and must keep the billboard list entries in place. The restricted GLB reader and the static model drawing already exist in `src/Mods/Models/` and `OpenGLStaticModels`.
 
 ## VR
 
