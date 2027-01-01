@@ -441,6 +441,10 @@ class GameConfig : public Config {
         Float ClipFarDistance = {this, "clip_far_distance", 16192.0f, "Far clip distance."};
         Float ClipNearDistance = {this, "clip_near_distance", 32.0f, "Near clip distance."};
 
+        Float VegetationDistance = {this, "vegetation_distance", 30000.0f,
+                                    "Maximum horizontal distance in world units at which outdoor vegetation is drawn. "
+                                    "Zero disables vegetation."};
+
         Bool ColoredLights = {this, "colored_lights", true, "Enable colored lights."};
 
         Bool Fog = {this, "fog", true, "Enable fog effect. Used at far clip and in foggy weather."};

@@ -70,6 +70,19 @@ class Renderer {
     virtual void TransformBillboards() = 0;
     virtual bool AddBillboardIfVisible(Ptr<GraphicsImage> sprite, int palette, const Vec3f& pos, const Vec2f& scale, BillboardFlags flags, Pid id, int sector = 0) = 0;
 
+    /**
+     * Adds a scenery billboard straight to the 5000 billboard slots, without a Pid and without taking one of the 500
+     * entity slots. The billboard is not clickable.
+     *
+     * @param sprite                    Sprite to draw.
+     * @param palette                   Sprite palette.
+     * @param pos                       World position of the middle of the sprite's lower edge.
+     * @param scale                     World units per pixel of the sprite.
+     * @param flags                     Billboard flags.
+     * @return                          Whether the billboard was added.
+     */
+    virtual bool AddSceneryBillboard(Ptr<GraphicsImage> sprite, int palette, const Vec3f &pos, const Vec2f &scale, BillboardFlags flags) = 0;
+
     virtual void DrawProjectile(float srcX, float srcY, float a3, float a4,
                                 float dstX, float dstY, float a7, float a8,
                                 Ptr<GraphicsImage> texture) = 0;

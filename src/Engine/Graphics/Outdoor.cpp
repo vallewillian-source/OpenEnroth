@@ -188,6 +188,8 @@ void OutdoorLocation::ExecDraw() {
 
     DrawSpriteObjects();
     render->TransformBillboards();
+    if (pTerrain.isLargeMap())
+        vegetation.draw();
 
     // temp hack to show snow every third day in winter
     switch (pParty->uCurrentMonth) {
@@ -396,6 +398,7 @@ void OutdoorLocation::CreateDebugLocation() {
 
 //----- (0047CF9C) --------------------------------------------------------
 void OutdoorLocation::Release() {
+    vegetation.clear();
     this->sky_texture_filename = "sky043";
 
     pBModels.clear();
@@ -430,6 +433,8 @@ void OutdoorLocation::Load(std::string_view filename, int days_played, int respa
     //    }
     //}
 
+    vegetation.clear();
+
     std::string_view minimap_filename = filename.substr(0, filename.length() - 4);
     viewparams->location_minimap = assets->getIcon(minimap_filename);
 
@@ -440,6 +445,7 @@ void OutdoorLocation::Load(std::string_view filename, int days_played, int respa
     OutdoorLocation_MM7 location;
     if (isLargeOutdoorMap(odmBlob)) {
         reconstructLargeOutdoorMap(odmBlob, this);
+        vegetation.load(filename, pTerrain);
     } else {
         deserialize(odmBlob, &location);
         reconstruct(location, this, tags::context<std::string_view>(odm_filename));

@@ -18,6 +18,7 @@
 #include "MapWeather.h"
 #include "LocationFunctions.h"
 #include "OutdoorTerrain.h"
+#include "OutdoorVegetation.h"
 
 struct DecalBuilder;
 struct SpellFxRenderer;
@@ -88,6 +89,7 @@ struct OutdoorLocation {
 
     std::string sky_texture_filename;
     OutdoorTerrain pTerrain;
+    OutdoorVegetation vegetation;
 
     std::vector<Vec3f> vertices;
     std::vector<BLVFace> faces;

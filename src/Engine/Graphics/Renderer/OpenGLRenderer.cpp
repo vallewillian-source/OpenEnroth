@@ -1995,6 +1995,9 @@ void OpenGLRenderer::DrawBillboards() {
     uniforms.paltex2D = PALETTE_TEXTURE_UNIT;
     uniforms.submit(billbshader);
 
+    int weakDistanceLocation = billbshader.uniformLocation("fog.weakDistance");
+    int strongDistanceLocation = billbshader.uniformLocation("fog.strongDistance");
+
     size_t offset = 0;
     while (offset < _billboardVertices.size()) {
         // set texture
@@ -2012,13 +2015,13 @@ void OpenGLRenderer::DrawBillboards() {
         if (thisblend == 0.0) {
             // disable alpha blending and enable fog for opaque items
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-            glUniform1f(billbshader.uniformLocation("fog.weakDistance"), GLfloat(fog.weakDistance));
-            glUniform1f(billbshader.uniformLocation("fog.strongDistance"), GLfloat(fog.strongDistance));
+            glUniform1f(weakDistanceLocation, GLfloat(fog.weakDistance));
+            glUniform1f(strongDistanceLocation, GLfloat(fog.strongDistance));
         } else {
             // enable blending and disable fog for transparent items
             glBlendFunc(GL_ONE, GL_ONE);
-            glUniform1f(billbshader.uniformLocation("fog.weakDistance"), GLfloat(fog.clipDistance));
-            glUniform1f(billbshader.uniformLocation("fog.strongDistance"), GLfloat(fog.clipDistance));
+            glUniform1f(weakDistanceLocation, GLfloat(fog.clipDistance));
+            glUniform1f(strongDistanceLocation, GLfloat(fog.clipDistance));
         }
 
 

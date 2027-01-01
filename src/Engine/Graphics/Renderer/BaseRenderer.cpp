@@ -167,6 +167,22 @@ bool BaseRenderer::AddBillboardIfVisible(Ptr<GraphicsImage> sprite, int palette,
     return true;
 }
 
+bool BaseRenderer::AddSceneryBillboard(Ptr<GraphicsImage> sprite, int palette, const Vec3f &pos, const Vec2f &scale, BillboardFlags flags) {
+    assert(sprite != nullptr);
+
+    if (numBillboardsD3D >= MAX_BILLBOARDS_D3D)
+        return false;
+
+    std::optional<RenderBillboard> billboard = pCamera3D->projectSprite(sprite, pos, scale);
+    if (!billboard)
+        return false;
+
+    billboard->uPaletteId = palette;
+    billboard->flags = flags;
+    TransformBillboard(&billboard.value(), -1);
+    return true;
+}
+
 void BaseRenderer::MakeParticleBillboardAndPush(const Particle& p) {
     RenderBillboardD3D *billboard = nextBillboard();
     if (!billboard)
