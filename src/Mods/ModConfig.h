@@ -19,6 +19,10 @@ class ModConfig : public ConfigSection {
         "Enable the asset packs module, which replaces world textures with PNG files from mod packages. "
         "Changes take effect after restarting the game."};
 
+    ConfigEntry<bool> StaticModels = {this, "static_models", false,
+        "Enable the static models module, which draws 3D models listed in models.json on outdoor maps. "
+        "Changes take effect after restarting the game."};
+
     ConfigEntry<std::string> Packages = {this, "packages", "",
         "Comma separated list of mod package folder names to load from the mods folder, in load order. "
         "Only the listed packages are loaded. Changes take effect after restarting the game."};
