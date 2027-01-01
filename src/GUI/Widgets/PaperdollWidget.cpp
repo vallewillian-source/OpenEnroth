@@ -12,6 +12,7 @@
 #include "Engine/Resources/ResourceManager.h"
 #include "Engine/Graphics/Image.h"
 #include "Engine/Graphics/Renderer/Renderer.h"
+#include "Engine/ModHooks/CampaignRules.h"
 #include "Engine/Objects/Character.h"
 #include "Engine/Objects/CharacterEnumFunctions.h"
 #include "Engine/Objects/ItemEnumFunctions.h"
@@ -34,7 +35,7 @@ std::shared_ptr<GraphicsImage> paperdoll_drhs[PartyMembers::CAPACITY];
 std::shared_ptr<GraphicsImage> paperdoll_dlhus[PartyMembers::CAPACITY];
 std::shared_ptr<GraphicsImage> paperdoll_dlhs[PartyMembers::CAPACITY];
 std::shared_ptr<GraphicsImage> paperdoll_dbods[PartyMembers::CAPACITY];
-IndexedArray<std::array<std::array<std::shared_ptr<GraphicsImage>, 3>, 17>, BODY_TYPE_FIRST, BODY_TYPE_LAST> paperdoll_armor_texture; // 0x511294
+IndexedArray<std::array<std::array<std::shared_ptr<GraphicsImage>, 3>, 18>, BODY_TYPE_FIRST, BODY_TYPE_LAST> paperdoll_armor_texture; // 0x511294
 // int paperdoll_array_51132C[165];
 std::shared_ptr<GraphicsImage> paperdoll_dlaus[PartyMembers::CAPACITY];
 std::shared_ptr<GraphicsImage> paperdoll_dlads[PartyMembers::CAPACITY];
@@ -236,26 +237,26 @@ const IndexedArray<std::array<int, 2>, BODY_TYPE_FIRST, BODY_TYPE_LAST> pPaperdo
 
 int pPaperdoll_BodyX = 481; // 004E4C28
 int pPaperdoll_BodyY = 0;   // 004E4C2C
-const IndexedArray<std::array<std::array<int, 2>, 17>, BODY_TYPE_FIRST, BODY_TYPE_LAST> paperdoll_Armor_Coord = { // 4E4E30
+const IndexedArray<std::array<std::array<int, 2>, 18>, BODY_TYPE_FIRST, BODY_TYPE_LAST> paperdoll_Armor_Coord = { // 4E4E30
     {BODY_TYPE_HUMAN_MALE, {{
         {0x2C, 0x67}, {0x30, 0x69}, {0x2D, 0x67}, {0x2C, 0x64}, {0x14, 0x66}, {0x22, 0x67}, {0x20, 0x66}, {0x25, 0x66},
         {0x12, 0x66}, {0x0A, 0x66}, {0x13, 0x64}, {0x0E, 0x64}, {0x0A, 0x63}, {0x14, 0x66}, {0x0A, 0x63}, {0x0A, 0x66},
-        {0x25, 0x66},
+        {0x25, 0x66}, {0x2C, 0x67},
     }}},
     {BODY_TYPE_HUMAN_FEMALE, {{
         {0x32, 0x68}, {0x32, 0x69}, {0x35, 0x69}, {0x33, 0x68}, {0x24, 0x67}, {0x30, 0x69}, {0x33, 0x68}, {0x31, 0x69},
         {0x19, 0x69}, {0x19, 0x6A}, {0x16, 0x66}, {0x16, 0x65}, {0x0F, 0x6B}, {0x24, 0x67}, {0x0F, 0x6B}, {0x19, 0x6A},
-        {0x31, 0x69},
+        {0x31, 0x69}, {0x2C, 0x67},
     }}},
     {BODY_TYPE_DWARF_MALE, {{
         {0x2A, 0x8C}, {0x29, 0x8C}, {0x2A, 0x89}, {0x29, 0x86}, {0x12, 0x87}, {0x2D, 0x89}, {0x2A, 0x88}, {0x25, 0x87},
         {0x12, 0x8B}, {0x12, 0x8B}, {0x11, 0x8A}, {0x15, 0x87}, {0x09, 0x89}, {0x12, 0x87}, {0x09, 0x89}, {0x12, 0x8B},
-        {0x25, 0x87},
+        {0x25, 0x87}, {0x2C, 0x67},
     }}},
     {BODY_TYPE_DWARF_FEMALE, {{
         {0x33, 0x90}, {0x32, 0x90}, {0x34, 0x91}, {0x32, 0x8E}, {0x21, 0x8B}, {0x31, 0x8B}, {0x33, 0x8E}, {0x2F, 0x8F},
         {0x16, 0x8D}, {0x18, 0x8C}, {0x19, 0x8C}, {0x1B, 0x8E}, {0x0C, 0x8C}, {0x21, 0x8B}, {0x0C, 0x8C}, {0x18, 0x8C},
-        {0x2F, 0x8F},
+        {0x2F, 0x8F}, {0x2C, 0x67},
     }}},
 };
 const std::unordered_map<ItemId, int> paperdoll_armor_indexByType = {
@@ -275,52 +276,53 @@ const std::unordered_map<ItemId, int> paperdoll_armor_indexByType = {
     {ITEM_RELIC_HARECKS_LEATHER, 13},
     {ITEM_ARTIFACT_YORUBA, 14},
     {ITEM_ARTIFACT_GOVERNORS_ARMOR, 15},
-    {ITEM_ARTIFACT_ELVEN_CHAINMAIL, 16}
+    {ITEM_ARTIFACT_ELVEN_CHAINMAIL, 16},
+    {ITEM_CAMPAIGN_CUIRASS, 17}
 };
 const std::unordered_map<int, ItemId> paperdoll_armor_typeByIndex = inverted(paperdoll_armor_indexByType);
 
-const IndexedArray<std::array<std::array<int, 2>, 17>, BODY_TYPE_FIRST, BODY_TYPE_LAST> paperdoll_shoulder_coord = { // 4E5050
+const IndexedArray<std::array<std::array<int, 2>, 18>, BODY_TYPE_FIRST, BODY_TYPE_LAST> paperdoll_shoulder_coord = { // 4E5050
     {BODY_TYPE_HUMAN_MALE, {{
         {0x64, 0x67}, {0x61, 0x67}, {0x65, 0x68}, {0x6E, 0x74}, {0x6C, 0x68}, {0x61, 0x67}, {0x66, 0x68}, {0x6C, 0x6A},
         {0x6E, 0x6D}, {0x67, 0x69}, {0x70, 0x67}, {0x6E, 0x6D}, {0x6C, 0x6F}, {0x6C, 0x68}, {0x6C, 0x6F}, {0x67, 0x69},
-        {0x6C, 0x6A},
+        {0x6C, 0x6A}, {0x64, 0x67},
     }}},
     {BODY_TYPE_HUMAN_FEMALE, {{
         {0x60, 0x6B}, {0x60, 0x6C}, {0x60, 0x6B}, {0x61, 0x6A}, {0x60, 0x69}, {0, 0}, {0x60, 0x6A}, {0x61, 0x69},
         {0x63, 0x6A}, {0x64, 0x6A}, {0x61, 0x66}, {0x66, 0x67}, {0x64, 0x6C}, {0x60, 0x69}, {0x64, 0x6C}, {0x64, 0x6A},
-        {0x61, 0x69},
+        {0x61, 0x69}, {0x64, 0x67},
     }}},
     {BODY_TYPE_DWARF_MALE, {{
         {0x6D, 0x8C}, {0x75, 0x8C}, {0, 0}, {0x72, 0x8D}, {0x6A, 0x89}, {0, 0}, {0x73, 0x8C}, {0x69, 0x8C},
         {0x6E, 0x8D}, {0x71, 0x8D}, {0x70, 0x8D}, {0x72, 0x8D}, {0x74, 0x8E}, {0x6A, 0x89}, {0x74, 0x8E}, {0x71, 0x8D},
-        {0x69, 0x8C},
+        {0x69, 0x8C}, {0x64, 0x67},
     }}},
     {BODY_TYPE_DWARF_FEMALE, {{
         {0x72, 0x91}, {0x72, 0x91}, {0, 0}, {0x6E, 0x92}, {0x6F, 0x91}, {0, 0}, {0, 0}, {0x6E, 0x91},
         {0x71, 0x90}, {0x72, 0x8D}, {0x72, 0x90}, {0x73, 0x93}, {0x73, 0x90}, {0x6F, 0x91}, {0x73, 0x90}, {0x72, 0x8D},
-        {0x6E, 0x91},
+        {0x6E, 0x91}, {0x64, 0x67},
     }}},
 };
-const IndexedArray<std::array<std::array<int, 2>, 17>, BODY_TYPE_FIRST, BODY_TYPE_LAST> paperdoll_shoulder_second_coord = { // dword_4E5270
+const IndexedArray<std::array<std::array<int, 2>, 18>, BODY_TYPE_FIRST, BODY_TYPE_LAST> paperdoll_shoulder_second_coord = { // dword_4E5270
     {BODY_TYPE_HUMAN_MALE, {{
         {0, 0}, {0x61, 0x67}, {0, 0}, {0x64, 0x69}, {0x64, 0x68}, {0, 0}, {0, 0}, {0x5E, 0x66},
         {0x5F, 0x69}, {0x55, 0x69}, {0x5F, 0x67}, {0x5F, 0x68}, {0x32, 0x69}, {0x64, 0x68}, {0x32, 0x69}, {0x55, 0x69},
-        {0x5E, 0x66},
+        {0x5E, 0x66}, {0x64, 0x67},
     }}},
     {BODY_TYPE_HUMAN_FEMALE, {{
         {0, 0}, {0, 0}, {0, 0}, {0x60, 0x6C}, {0x5E, 0x69}, {0, 0}, {0, 0}, {0x5D, 0x6A},
         {0x5B, 0x6A}, {0x5B, 0x6A}, {0x59, 0x69}, {0x56, 0x68}, {0x38, 0x6E}, {0x5E, 0x69}, {0x38, 0x6E}, {0x5B, 0x6A},
-        {0x5D, 0x6A},
+        {0x5D, 0x6A}, {0x64, 0x67},
     }}},
     {BODY_TYPE_DWARF_MALE, {{
         {0, 0}, {0, 0}, {0, 0}, {0x72, 0x8D}, {0x62, 0x89}, {0, 0}, {0, 0}, {0x69, 0x8C},
         {0x5E, 0x8D}, {0x61, 0x8D}, {0x5F, 0x8D}, {0x60, 0x8D}, {0x2E, 0x8C}, {0x62, 0x89}, {0x2E, 0x8C}, {0x61, 0x8D},
-        {0x69, 0x8C},
+        {0x69, 0x8C}, {0x64, 0x67},
     }}},
     {BODY_TYPE_DWARF_FEMALE, {{
         {0, 0}, {0, 0}, {0, 0}, {0x72, 0x91}, {0x67, 0x8F}, {0, 0}, {0, 0}, {0, 0},
         {0x64, 0x93}, {0x65, 0x8C}, {0x65, 0x91}, {0x67, 0x91}, {0x36, 0x90}, {0x67, 0x8F}, {0x36, 0x90}, {0x65, 0x8C},
-        {0x6E, 0x91},
+        {0x6E, 0x91}, {0x64, 0x67},
     }}},
 };
 
@@ -726,10 +728,16 @@ void CharacterUI_LoadPaperdollTextures() {
         if (isBodyTypeInParty(bodyType)) {
             paperdoll_belt_texture[bodyType][5] = loadTexture(paperdoll_belt_typeByIndex, 5, bodyType, 0); // Titan's Belt
 
-            for (int armorIndex = 0; armorIndex < 17; ++armorIndex) {
-                paperdoll_armor_texture[bodyType][armorIndex][0] = loadTexture(paperdoll_armor_typeByIndex, armorIndex, bodyType, 0); // armor
-                paperdoll_armor_texture[bodyType][armorIndex][1] = loadTexture(paperdoll_armor_typeByIndex, armorIndex, bodyType, 1); // shoulder 1
-                paperdoll_armor_texture[bodyType][armorIndex][2] = loadTexture(paperdoll_armor_typeByIndex, armorIndex, bodyType, 2); // shoulder 2
+            for (int armorIndex = 0; armorIndex < 18; ++armorIndex) {
+                if (armorIndex == 17) {
+                    paperdoll_armor_texture[bodyType][armorIndex][0] = assets->getIcon("COURACA-PEITO");
+                    paperdoll_armor_texture[bodyType][armorIndex][1] = assets->getIcon("COURACA-MANGA");
+                    paperdoll_armor_texture[bodyType][armorIndex][2] = assets->getIcon("COURACA-MANGA2");
+                } else {
+                    paperdoll_armor_texture[bodyType][armorIndex][0] = loadTexture(paperdoll_armor_typeByIndex, armorIndex, bodyType, 0); // armor
+                    paperdoll_armor_texture[bodyType][armorIndex][1] = loadTexture(paperdoll_armor_typeByIndex, armorIndex, bodyType, 1); // shoulder 1
+                    paperdoll_armor_texture[bodyType][armorIndex][2] = loadTexture(paperdoll_armor_typeByIndex, armorIndex, bodyType, 2); // shoulder 2
+                }
             }
 
             for (int bootsIndex = 0; bootsIndex < 6; ++bootsIndex)
