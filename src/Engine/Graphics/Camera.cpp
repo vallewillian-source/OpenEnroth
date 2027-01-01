@@ -121,28 +121,54 @@ void Camera3D::CreateViewMatrixAndProjectionScale() {
 
     // TODO(pskelton): fov calcs only need recalculating on level change or if we add config option
     // fov projection calcs
-    float halfFovTan = std::tan(odm_fov_rad / 2.0);
-    if (uCurrentlyLoadedLevelType == LEVEL_INDOOR)
-        halfFovTan = std::tan(blv_fov_rad / 2.0);
+    if (render->isFullscreenHud()) {
+        // Keep the vertical field of view of the classic viewport so the wider view adds world at the sides.
+        float halfFovTan = std::tan(odm_fov_rad / 2.0f);
+        if (uCurrentlyLoadedLevelType == LEVEL_INDOOR)
+            halfFovTan = std::tan(blv_fov_rad / 2.0f);
 
-    ViewPlaneDistPixels = (double)pViewport.w * 0.5 / halfFovTan;
+        double classicViewPlaneDist = pClassicPageRect.w * 0.5 / halfFovTan;
+        double verticalHalfTan = (pClassicPageRect.h * 0.5) / classicViewPlaneDist;
 
-    // calculate vertical FOV in degrees for GL rendering
-    fov_y_deg = (180.0 / M_PI) * 2.0 * std::atan((pViewport.h / 2.0) / pCamera3D->ViewPlaneDistPixels);
+        ViewPlaneDistPixels = (pViewport.h * 0.5) / verticalHalfTan;
+        fov_y_deg = (180.0 / M_PI) * 2.0 * std::atan(verticalHalfTan);
+
+        Sizei present = render->GetPresentDimensions();
+        aspect = present.h > 0 ? static_cast<float>(present.w) / present.h : static_cast<float>(pViewport.w) / pViewport.h;
+    } else {
+        float halfFovTan = std::tan(odm_fov_rad / 2.0);
+        if (uCurrentlyLoadedLevelType == LEVEL_INDOOR)
+            halfFovTan = std::tan(blv_fov_rad / 2.0);
+
+        ViewPlaneDistPixels = (double)pViewport.w * 0.5 / halfFovTan;
+
+        // calculate vertical FOV in degrees for GL rendering
+        fov_y_deg = (180.0 / M_PI) * 2.0 * std::atan((pViewport.h / 2.0) / pCamera3D->ViewPlaneDistPixels);
+
+        aspect = float(pViewport.w / float(pViewport.h));
+    }
 
     screenCenterX = (double)pViewport.center().x;
     screenCenterY = (double)pViewport.center().y - pViewport.y;
-
-    aspect = float(pViewport.w / float(pViewport.h));
 }
 
 //----- (004374E8) --------------------------------------------------------
 void Camera3D::BuildViewFrustum() {
-    float HalfAngleX = (M_PI / 2.0) - (odm_fov_rad / 2.0);
-    float HalfAngleY = (M_PI / 2.0) - (std::atan((pViewport.h / 2.0) / pCamera3D->ViewPlaneDistPixels));
+    float HalfAngleX;
+    float HalfAngleY;
 
-    if (uCurrentlyLoadedLevelType == LEVEL_INDOOR)
-        HalfAngleX = (M_PI / 2.0) - (blv_fov_rad / 2.0);
+    if (render->isFullscreenHud()) {
+        double verticalHalfTan = (pViewport.h * 0.5) / pCamera3D->ViewPlaneDistPixels;
+        double horizontalHalfTan = verticalHalfTan * aspect;
+        HalfAngleX = (M_PI / 2.0) - std::atan(horizontalHalfTan);
+        HalfAngleY = (M_PI / 2.0) - std::atan(verticalHalfTan);
+    } else {
+        HalfAngleX = (M_PI / 2.0) - (odm_fov_rad / 2.0);
+        HalfAngleY = (M_PI / 2.0) - (std::atan((pViewport.h / 2.0) / pCamera3D->ViewPlaneDistPixels));
+
+        if (uCurrentlyLoadedLevelType == LEVEL_INDOOR)
+            HalfAngleX = (M_PI / 2.0) - (blv_fov_rad / 2.0);
+    }
 
     glm::vec3 PlaneVec(0);
 

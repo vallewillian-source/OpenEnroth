@@ -1204,6 +1204,7 @@ void Game::gameLoop() {
 
             keyboardInputHandler->GenerateInputActions();
             processQueuedMessages();
+            render->ClearHudLayers();
             if (pArcomageGame->_gameInProgress) {
                 ArcomageGame::Loop();
                 render->Present();

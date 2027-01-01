@@ -269,6 +269,11 @@ void Io::Mouse::UI_OnMouseLeftClick(bool isDoubleClick) {
                 break;
             }
         }
+        if (render->isFullscreenHud() && current_screen_type == SCREEN_GAME &&
+            GetCurrentMenuID() == MENU_NONE && pViewport.contains(mousePos)) {
+            engine->_messageQueue->clear();
+            engine->_messageQueue->addMessageCurrentFrame(UIMSG_MouseLeftClickInGame, 0, 0);
+        }
         return;
     }
 

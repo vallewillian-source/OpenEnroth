@@ -208,29 +208,29 @@ void GUIWindow::DrawMessageBox(Recti& frameRect, std::string sHint) {
     if (engine->callObserver)
         engine->callObserver->notify(CALL_DRAW_MESSAGE_BOX, sHint);
 
-    Sizei renDims = render->GetRenderDimensions();
+    Recti logical = render->logicalRect();
 
     Pointi cursor = EngineIocContainer::ResolveMouse()->position();
-    if (frameRect.x >= 0) {
-        if (frameRect.w + frameRect.x > renDims.w) {
-            frameRect.x = renDims.w - frameRect.w;
+    if (frameRect.x >= logical.x) {
+        if (frameRect.w + frameRect.x > logical.x + logical.w) {
+            frameRect.x = logical.x + logical.w - frameRect.w;
             frameRect.y = cursor.y + 30;
         }
     } else {
-        frameRect.x = 0;
+        frameRect.x = logical.x;
         frameRect.y = cursor.y + 30;
     }
 
-    if (frameRect.y >= 0) {
-        if (frameRect.y + frameRect.h > renDims.h)
+    if (frameRect.y >= logical.y) {
+        if (frameRect.y + frameRect.h > logical.y + logical.h)
             frameRect.y = cursor.y - frameRect.h - 30;
     } else {
         frameRect.y = cursor.y + 30;
     }
-    if (frameRect.y < 0)
-        frameRect.y = 0;
-    if (frameRect.x < 0)
-        frameRect.x = 0;
+    if (frameRect.y < logical.y)
+        frameRect.y = logical.y;
+    if (frameRect.x < logical.x)
+        frameRect.x = logical.x;
 
     Recti current_window = frameRect;
     current_window.x += 12;
@@ -245,8 +245,8 @@ void GUIWindow::DrawMessageBox(Recti& frameRect, std::string sHint) {
     }
     if (uBoxHeight < 64)
         uBoxHeight = 64;
-    if ((int)(uBoxHeight + frameRect.y) > 479)
-        uBoxHeight = 479 - frameRect.y;
+    if ((int)(uBoxHeight + frameRect.y) > logical.y + logical.h - 1)
+        uBoxHeight = logical.y + logical.h - 1 - frameRect.y;
     DrawPopupWindow(frameRect.x, frameRect.y, frameRect.w, uBoxHeight);
     if (!sHint.empty()) {
         DrawTitleText(
@@ -1094,7 +1094,6 @@ void UI_Create() {
     ui_buttyes2 = assets->getIcon("BUTTYES2");
 
     pPrimaryWindow = std::make_unique<GUIWindow>(WINDOW_GAME_UI, Pointi{0, 0}, render->GetRenderDimensions());
-    pPrimaryWindow->CreateButton("Game_Viewport", {7, 8}, {460, 343}, BUTTON_TYPE_NORMAL, 0, UIMSG_MouseLeftClickInGame, 0);
 
     pPrimaryWindow->CreateCharacterButtons();
 
@@ -1159,6 +1158,9 @@ void UI_Create() {
                                                 UIMSG_ScrollNPCPanel, 0, INPUT_ACTION_INVALID, "", {ui_btn_npc_left });
     pBtn_NPCRight = pPrimaryWindow->CreateButton({626, 178}, ui_btn_npc_right->size(), BUTTON_TYPE_NORMAL, 0,
                                                  UIMSG_ScrollNPCPanel, 1, INPUT_ACTION_INVALID, "", {ui_btn_npc_right });
+
+    // The world viewport button is consulted last so controls drawn over the world get the click first.
+    pPrimaryWindow->CreateButton("Game_Viewport", {7, 8}, {460, 343}, BUTTON_TYPE_NORMAL, 0, UIMSG_MouseLeftClickInGame, 0);
 
     LoadPartyBuffIcons();
 }

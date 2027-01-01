@@ -216,7 +216,14 @@ void GameWindowHandler::OnMouseRightClick(Pointi position) {
     if (current_screen_type == SCREEN_VIDEO || GetCurrentMenuID() == MENU_MAIN)
         return; // No popup mode on these screens.
 
-    if (position.x < 1 || position.y < 1 || position.x > 638 || position.y > 478) {
+    if (render->isFullscreenHud()) {
+        Recti logical = render->logicalRect();
+        if (position.x < logical.x + 1 || position.y < logical.y + 1 ||
+            position.x > logical.x + logical.w - 2 || position.y > logical.y + logical.h - 2) {
+            back_to_game(); // Explicit cancel via edge of screen.
+            return;
+        }
+    } else if (position.x < 1 || position.y < 1 || position.x > 638 || position.y > 478) {
         back_to_game(); // Explicit cancel via edge of screen.
         return;
     }

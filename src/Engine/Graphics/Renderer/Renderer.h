@@ -64,6 +64,22 @@ class Renderer {
 
     virtual void BeginScene3D() = 0;
 
+    /**
+     * Starts a 3D scene pass that keeps the last world frame dimmed, for screens that pause the world.
+     */
+    virtual void BeginPausedScene3D() = 0;
+
+    /**
+     * Switches 2D drawing to the scene layer in logical coordinates, so overlays like weather are drawn over the
+     * world and under panels and interface.
+     */
+    virtual void BeginWorldOverlay() = 0;
+
+    /**
+     * Flushes 2D geometry queued after BeginWorldOverlay into the scene layer.
+     */
+    virtual void EndWorldOverlay() = 0;
+
     virtual void MakeParticleBillboardAndPush(const Particle& p) = 0;
 
     virtual void BillboardSphereSpellFX(SpellFX_Billboard *a1, Color diffuse) = 0;
@@ -154,6 +170,19 @@ class Renderer {
     virtual Sizei GetPresentDimensions() = 0;
     virtual Pointi MapToRender(Pointi position) = 0;
     virtual Pointi MapToPresent(Pointi position) = 0;
+
+    virtual bool isFullscreenHud() const = 0;
+
+    /**
+     * @return                          Logical area shown across the window, with the classic interface core at
+     *                                  0..GetRenderDimensions() inside it.
+     */
+    virtual Recti logicalRect() const = 0;
+
+    /**
+     * Clears the panels and interface layers to transparent.
+     */
+    virtual void ClearHudLayers() = 0;
 
     virtual bool Reinitialize(bool firstInit = false) = 0;
     virtual bool ReloadShaders() = 0;

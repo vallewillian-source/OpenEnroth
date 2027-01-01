@@ -455,6 +455,10 @@ class GameConfig : public Config {
 
         Int FPSLimit = {this, "fps_limit", 60, "FPS limit. Use 0 for unlimited."};
 
+        Bool FullscreenHud = {this, "fullscreen_hud", false,
+                              "Draw the world across the whole window with the HUD panels layered on top. "
+                              "Off keeps the classic 640x480 interface."};
+
         Int Gamma = {this, "gamma", 4, &ValidateGamma, "Gamma level, can be used to adjust brightness."};
 
         Int HouseMovieX1 = {this, "house_movie_x1", 8, "Viewport top-left offset for in-house movies."};

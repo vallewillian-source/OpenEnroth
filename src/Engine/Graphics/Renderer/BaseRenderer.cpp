@@ -29,6 +29,14 @@ void BaseRenderer::BeginScene3D() {
     numBillboardsD3D = 0;
 }
 
+void BaseRenderer::BeginPausedScene3D() {
+    BeginScene3D();
+}
+
+void BaseRenderer::BeginWorldOverlay() {}
+
+void BaseRenderer::EndWorldOverlay() {}
+
 RenderBillboardD3D *BaseRenderer::nextBillboard() {
     if (numBillboardsD3D >= MAX_BILLBOARDS_D3D)
         return nullptr;
@@ -314,23 +322,33 @@ Sizei BaseRenderer::GetPresentDimensions() {
 void BaseRenderer::updateRenderDimensions() {
     outputPresent = window->size();
 
-    if (config->graphics.RenderFilter.value() != 0) {
+    if (config->graphics.FullscreenHud.value()) {
+        outputRender = {640, 480};
+    } else if (config->graphics.RenderFilter.value() != 0) {
         outputRender = {config->graphics.RenderWidth.value(), config->graphics.RenderHeight.value()};
     } else {
         outputRender = outputPresent;
     }
 
-    frameLayout = FrameLayout::compute(outputRender, outputPresent, config->graphics.HighResolutionScene.value());
+    frameLayout = FrameLayout::compute(outputRender, outputPresent, config->graphics.HighResolutionScene.value(),
+                                       config->graphics.FullscreenHud.value());
 
-    // Set viewport from config values (inclusive TL/BR coordinates).
-    int tlX = config->graphics.ViewPortX1.value(); // 8 in vanilla
-    int tlY = config->graphics.ViewPortY1.value(); // 8 in vanilla
-    int brX = outputRender.w - config->graphics.ViewPortX2.value(); // 468 in vanilla
-    int brY = outputRender.h - config->graphics.ViewPortY2.value(); // 352 in vanilla
-    pViewport = Recti(tlX, tlY, brX - tlX + 1, brY - tlY + 1);
+    if (frameLayout.fullscreenHud) {
+        pViewport = frameLayout.logicalRect;
+    } else {
+        // Set viewport from config values (inclusive TL/BR coordinates).
+        int tlX = config->graphics.ViewPortX1.value(); // 8 in vanilla
+        int tlY = config->graphics.ViewPortY1.value(); // 8 in vanilla
+        int brX = outputRender.w - config->graphics.ViewPortX2.value(); // 468 in vanilla
+        int brY = outputRender.h - config->graphics.ViewPortY2.value(); // 352 in vanilla
+        pViewport = Recti(tlX, tlY, brX - tlX + 1, brY - tlY + 1);
+    }
 }
 
 Pointi BaseRenderer::MapToRender(Pointi position) {
+    if (frameLayout.fullscreenHud)
+        return frameLayout.toLogical(position);
+
     Sizef renDims = { (float)GetRenderDimensions().w, (float)GetRenderDimensions().h };
     Sizef prDims = { (float)GetPresentDimensions().w, (float)GetPresentDimensions().h };
     Pointi result = position;
@@ -350,6 +368,9 @@ Pointi BaseRenderer::MapToRender(Pointi position) {
 }
 
 Pointi BaseRenderer::MapToPresent(Pointi position) {
+    if (frameLayout.fullscreenHud)
+        return frameLayout.toWindow(position);
+
     Sizef renDims = { (float)GetRenderDimensions().w, (float)GetRenderDimensions().h };
     Sizef prDims = { (float)GetPresentDimensions().w, (float)GetPresentDimensions().h };
     Pointi result = position;
@@ -367,3 +388,13 @@ Pointi BaseRenderer::MapToPresent(Pointi position) {
 
     return result;
 }
+
+bool BaseRenderer::isFullscreenHud() const {
+    return frameLayout.fullscreenHud;
+}
+
+Recti BaseRenderer::logicalRect() const {
+    return frameLayout.logicalRect;
+}
+
+void BaseRenderer::ClearHudLayers() {}
