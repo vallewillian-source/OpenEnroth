@@ -19,8 +19,9 @@ set(GUI_HEADERS
 add_library(gui STATIC ${GUI_SOURCES} ${GUI_HEADERS})
 target_check_style(gui)
 
-target_link_libraries(gui PUBLIC gui_ui engine library_font utility)
+target_link_libraries(gui PUBLIC gui_ui gui_hud engine library_font utility)
 
 add_subdirectory(UI)
 add_subdirectory(Overlay)
 add_subdirectory(Widgets)
+add_subdirectory(Hud)

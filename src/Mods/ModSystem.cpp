@@ -6,6 +6,7 @@
 
 #include "Mods/AssetPacks/AssetPackBitmaps.h"
 #include "Mods/Campaign1567/Campaign1567Rules.h"
+#include "Mods/HudSkin/HudSkinPackages.h"
 #include "Mods/Models/ModelPackages.h"
 
 ModSystem::ModSystem(Config *config) : _config(config) {}
@@ -16,9 +17,10 @@ void ModSystem::load(const FileSystem *fs) {
     _packages.clear();
     _assetPackBitmaps.reset();
     _campaign1567.reset();
+    _hudSkin.reset();
     _modelPackages.reset();
 
-    const bool loadPackages = _config.AssetPacks.value() || _config.StaticModels.value();
+    const bool loadPackages = _config.AssetPacks.value() || _config.StaticModels.value() || _config.HudSkin.value();
     if (!loadPackages && !_config.Campaign1567.value())
         return;
 
@@ -33,6 +35,9 @@ void ModSystem::load(const FileSystem *fs) {
 
     if (_config.Campaign1567.value())
         _campaign1567 = std::make_unique<Campaign1567Rules>();
+
+    if (_config.HudSkin.value())
+        _hudSkin = std::make_unique<HudSkinPackages>(fs, _packages);
 
     if (_config.StaticModels.value()) {
         auto modelPackages = std::make_unique<ModelPackages>(fs, _packages);
@@ -51,6 +56,10 @@ BitmapOverride *ModSystem::bitmapOverride() const {
 
 StaticModelSource *ModSystem::staticModelSource() const {
     return _modelPackages.get();
+}
+
+HudSkinSource *ModSystem::hudSkinSource() const {
+    return _hudSkin.get();
 }
 
 const CampaignRules *ModSystem::campaignRules() const {
