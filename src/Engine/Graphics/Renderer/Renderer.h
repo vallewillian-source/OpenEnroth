@@ -16,6 +16,7 @@
 
 class GraphicsImage;
 class GameConfig;
+class StaticModelSource;
 struct DecalBuilder;
 struct SpellFxRenderer;
 struct SpellFX_Billboard;
@@ -43,6 +44,11 @@ class Renderer {
     virtual ~Renderer();
 
     virtual void Initialize() = 0;
+
+    /**
+     * @param source                    Static models hook, or null when mods are off.
+     */
+    void setStaticModelSource(StaticModelSource *source);
 
     virtual RgbaImage ReadScreenPixels() = 0;
     virtual void ClearTarget() = 0;
@@ -102,6 +108,8 @@ class Renderer {
     virtual void DrawTextNew(const Recti &srcRect, const Recti &dstRect, const TextColors &colors) = 0;
 
     virtual void DrawOutdoorBuildings() = 0;
+
+    virtual void DrawStaticModels() = 0;
 
     virtual void DrawOutdoorSky() = 0;
 
@@ -166,6 +174,7 @@ class Renderer {
 
     DecalBuilder *decal_builder = nullptr;
     SpellFxRenderer *spell_fx_renderer = nullptr;
+    StaticModelSource *staticModelSource = nullptr;
 
  private:
     std::unique_ptr<GraphicsImage> _solidFillTexture;

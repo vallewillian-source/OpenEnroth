@@ -52,6 +52,8 @@ set(RESOURCE_SOURCES
         shaders/glforcepershader.vert
         shaders/gllinesshader.frag
         shaders/gllinesshader.vert
+        shaders/glmodel.frag
+        shaders/glmodel.vert
         shaders/gloutbuild.frag
         shaders/gloutbuild.vert
         shaders/glterrain.frag

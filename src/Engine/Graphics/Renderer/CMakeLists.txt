@@ -6,6 +6,7 @@ set(ENGINE_GRAPHICS_RENDERER_SOURCES
         NullRenderer.cpp
         OpenGLRenderer.cpp
         OpenGLShader.cpp
+        OpenGLStaticModels.cpp
         OpenGLShaderParams.cpp
         Renderer.cpp
         RendererEnums.cpp
@@ -18,6 +19,7 @@ set(ENGINE_GRAPHICS_RENDERER_HEADERS
         NullRenderer.h
         OpenGLRenderer.h
         OpenGLShader.h
+        OpenGLStaticModels.h
         OpenGLShaderParams.h
         Renderer.h
         RendererEnums.h
@@ -31,6 +33,7 @@ target_link_libraries(engine_graphics_renderer
         PUBLIC
         engine
         engine_graphics
+        engine_mod_hooks
         utility
         library_serialization
         library_color

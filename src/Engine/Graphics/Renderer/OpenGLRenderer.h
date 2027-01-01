@@ -12,6 +12,8 @@
 #include "Engine/Graphics/FrameLimiter.h"
 #include "BaseRenderer.h"
 
+#include "OpenGLStaticModels.h"
+
 #include "Library/Color/Colorf.h"
 #include "Library/Geometry/Vec.h"
 
@@ -69,6 +71,8 @@ class OpenGLRenderer : public BaseRenderer {
     virtual void DrawTextNew(const Recti &srcRect, const Recti &dstRect, const TextColors &colors) override;
 
     virtual void DrawOutdoorBuildings() override;
+
+    virtual void DrawStaticModels() override;
 
     virtual void DrawOutdoorSky() override;
     virtual void DrawOutdoorTerrain() override;
@@ -135,6 +139,9 @@ class OpenGLRenderer : public BaseRenderer {
     OpenGLShader billbshader;
     OpenGLShader decalshader;
     OpenGLShader forcepershader;
+
+    // static models shader, buffers and textures
+    OpenGLStaticModels _staticModels;
 
     // terrain shader
     OpenGLVertexBuffer<ShaderVertex> _terrainBuffer;

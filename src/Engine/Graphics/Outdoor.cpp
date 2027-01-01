@@ -169,6 +169,7 @@ void OutdoorLocation::ExecDraw() {
     render->DrawOutdoorSky();
     render->DrawOutdoorTerrain();
     render->DrawOutdoorBuildings();
+    render->DrawStaticModels();
 
     // TODO(pskelton): consider order of drawing / lighting
     pMobileLightsStack->uNumLightsActive = 0;

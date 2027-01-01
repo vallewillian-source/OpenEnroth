@@ -65,6 +65,8 @@ void NullRenderer::DrawTextNew(const Recti &srcRect, const Recti &dstRect, const
 
 void NullRenderer::DrawOutdoorBuildings() {}
 
+void NullRenderer::DrawStaticModels() {}
+
 void NullRenderer::DrawOutdoorSky() {}
 void NullRenderer::DrawOutdoorTerrain() {}
 

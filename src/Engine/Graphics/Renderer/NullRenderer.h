@@ -46,6 +46,8 @@ class NullRenderer : public BaseRenderer {
 
     virtual void DrawOutdoorBuildings() override;
 
+    virtual void DrawStaticModels() override;
+
     virtual void DrawOutdoorSky() override;
     virtual void DrawOutdoorTerrain() override;
 
