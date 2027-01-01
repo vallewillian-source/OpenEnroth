@@ -74,25 +74,17 @@ int SpriteObject::Create(int yaw, int pitch, int speed, int which_char) {
     _lastParticleTime = animTimer->time();
 
     // move sprite so it looks like it originates from char portrait
-    switch (which_char) {
-        case 0:
-            break; // do nothing
-        case 1:
-            vPosition += Vec3f::fromPolar(24, uFacing + TrigLUT.uIntegerHalfPi, 0);
-            break;
-        case 2:
-            vPosition += Vec3f::fromPolar(8, uFacing + TrigLUT.uIntegerHalfPi, 0);
-            break;
-        case 3:
-            vPosition += Vec3f::fromPolar(8, uFacing - TrigLUT.uIntegerHalfPi, 0);
-            break;
-        case 4:
-            vPosition += Vec3f::fromPolar(24, uFacing - TrigLUT.uIntegerHalfPi, 0);
-            break;
-        default:
-            assert(false);
+    if (which_char != 0) {
+        int partySize = pParty ? pParty->pCharacters.size() : 4;
+        assert(which_char >= 1 && which_char <= partySize);
+        if (which_char < 1 || which_char > partySize)
             return 0;
-            break;
+        int lateralOffset = (partySize - 1 - 2 * (which_char - 1)) * 8;
+        if (lateralOffset != 0) {
+            int magnitude = lateralOffset > 0 ? lateralOffset : -lateralOffset;
+            int direction = lateralOffset > 0 ? TrigLUT.uIntegerHalfPi : -TrigLUT.uIntegerHalfPi;
+            vPosition += Vec3f::fromPolar(magnitude, uFacing + direction, 0);
+        }
     }
 
     // set blank velocity

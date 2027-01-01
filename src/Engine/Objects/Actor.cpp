@@ -826,16 +826,13 @@ void Actor::GetDirectionInfo(Pid uObj1ID, Pid uObj2ID,
             //                     sideways offset below, so they fly parallel to the aim instead of along it. Compute
             //                     this origin in one place and spawn them from it.
             out1 = pParty->pos + Vec3f(0, 0, pParty->height / 3);
-            if (id1 == 0) {
-                // Do nothing.
-            } else if (id1 == 4) {
-                out1 += Vec3f::fromPolar(24, pParty->_viewYaw - TrigLUT.uIntegerHalfPi, 0);
-            } else if (id1 == 3) {
-                out1 += Vec3f::fromPolar(8, pParty->_viewYaw - TrigLUT.uIntegerHalfPi, 0);
-            } else if (id1 == 2) {
-                out1 += Vec3f::fromPolar(8, pParty->_viewYaw + TrigLUT.uIntegerHalfPi, 0);
-            } else if (id1 == 1) {
-                out1 += Vec3f::fromPolar(24, pParty->_viewYaw + TrigLUT.uIntegerHalfPi, 0);
+            if (id1 >= 1 && id1 <= pParty->pCharacters.size()) {
+                int lateralOffset = (pParty->pCharacters.size() - 1 - 2 * (id1 - 1)) * 8;
+                if (lateralOffset != 0) {
+                    int magnitude = lateralOffset > 0 ? lateralOffset : -lateralOffset;
+                    int direction = lateralOffset > 0 ? TrigLUT.uIntegerHalfPi : -TrigLUT.uIntegerHalfPi;
+                    out1 += Vec3f::fromPolar(magnitude, pParty->_viewYaw + direction, 0);
+                }
             }
             break;
         }
