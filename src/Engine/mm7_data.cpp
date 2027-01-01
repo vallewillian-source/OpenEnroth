@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "Engine/Party.h"
+
 //-------------------------------------------------------------------------
 // Data declarations
 
@@ -50,11 +52,12 @@ std::array<const char *, 11> pHouse_ExitPictures = {{
 char _4E94D0_light_type = 5; // stationary??
 char _4E94D2_light_type = 6;
 char _4E94D3_light_type = 10;
-std::array<const char *, 25> pPlayerPortraitsNames = {{
+std::array<const char *, 30> pPlayerPortraitsNames = {{
     "pc01-", "pc02",  "pc03",  "pc04",  "pc05-", "pc06", "pc07",
     "pc08",  "pc09-", "pc10",  "pc11-", "pc12",  "pc13", "pc14",
     "pc15",  "pc16",  "pc17-", "pc18",  "pc19",  "pc20", "pc21-",
-    "pc22-", "pc23",  "pc24-", "pc25-"
+    "pc22-", "pc23",  "pc24-", "pc25-", "PC26-", "PC27-", "PC28-",
+    "PC29-", "PC30-"
 }};
 
 std::array<std::array<unsigned char, 25>, 48> byte_4ECF08 = {{
@@ -338,6 +341,21 @@ IndexedArray<std::array<PortraitId, 5>, SPEECH_FIRST, SPEECH_LAST> portraitVaria
 }};
 
 std::array<int16_t, 4> pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing = {{34, 149, 264, 379}};
+std::array<int16_t, 5> pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawingParty5 = {{20, 112, 204, 296, 388}};
+
+int16_t playerPortraitX(int characterIndex) {
+    if (pParty && pParty->pCharacters.size() > 4)
+        return pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawingParty5[characterIndex];
+    return pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing[characterIndex];
+}
+
+int playerFaceArtFallback(int face) {
+    // Human MM7 faces used as provisional art for campaign faces 25 to 29.
+    static constexpr std::array<int, 5> fallbackFaces = {{0, 4, 1, 2, 3}};
+    if (face >= 25 && face <= 29)
+        return fallbackFaces[face - 25];
+    return face;
+}
 
 IndexedArray<int, SKILL_FIRST, SKILL_LAST> skills_max_level = {
     {SKILL_STAFF, 60},        {SKILL_SWORD, 60},      {SKILL_DAGGER, 60},

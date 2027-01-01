@@ -12,6 +12,7 @@
 
 #include "Engine/AssetsManager.h"
 #include "Engine/Engine.h"
+#include "Engine/Resources/ResourceManager.h"
 #include "Engine/EngineGlobals.h"
 #include "Engine/Evt/Processor.h"
 #include "Engine/Tables/DecorationTable.h"
@@ -59,6 +60,8 @@
 
 std::array<int, 4> pHealthBarPos = {{23, 138, 251, 366}}; // was 22, 137
 std::array<int, 4> pManaBarPos = {{102, 217, 331, 447}};
+std::array<int, 5> pHealthBarPos5 = {{9, 101, 193, 285, 377}};
+std::array<int, 5> pManaBarPos5 = {{88, 180, 272, 364, 456}};
 extern const int pHealthManaBarYPos = 402;
 
 std::array<unsigned int, 2> pHiredNPCsIconsOffsetsX = {{489, 559}};
@@ -141,9 +144,9 @@ std::array<std::shared_ptr<GraphicsImage>, 5> game_ui_options_controls;
 
 std::shared_ptr<GraphicsImage> game_ui_evtnpc; // 50795C
 
-std::array<std::array<std::shared_ptr<GraphicsImage>, 56>, 4> game_ui_player_faces;
-std::shared_ptr<GraphicsImage> game_ui_player_face_eradicated;
-std::shared_ptr<GraphicsImage> game_ui_player_face_dead;
+std::array<std::array<std::shared_ptr<GraphicsImage>, 56>, PartyMembers::CAPACITY> game_ui_player_faces;
+std::array<std::shared_ptr<GraphicsImage>, PartyMembers::CAPACITY> game_ui_player_face_eradicated;
+std::array<std::shared_ptr<GraphicsImage>, PartyMembers::CAPACITY> game_ui_player_face_dead;
 
 std::shared_ptr<GraphicsImage> game_ui_player_selection_frame; // 50C98C
 std::shared_ptr<GraphicsImage> game_ui_player_alert_yellow;    // 5079C8
@@ -207,18 +210,42 @@ void GUIWindow_GameMenu::Update() {
     render->DrawQuad2D(game_ui_menu_options, pViewport.topLeft());
 }
 
+static std::shared_ptr<GraphicsImage> faceFramePortrait(int face, unsigned frame) {
+    std::string name = fmt::format("{}{:02}", pPlayerPortraitsNames[face], frame + 1);
+    if (face >= 25 && face <= 29 && !engine->resources()->hasIcon(name))
+        name = fmt::format("{}{:02}", pPlayerPortraitsNames[playerFaceArtFallback(face)], frame + 1);
+    return assets->getIcon(name);
+}
+
+static std::shared_ptr<GraphicsImage> faceDeadPortrait(int face) {
+    if (face >= 25 && face <= 29) {
+        std::string name = fmt::format("{}DEAD", pPlayerPortraitsNames[face]);
+        if (engine->resources()->hasIcon(name))
+            return assets->getIcon(name);
+    }
+    return assets->getIcon("DEAD");
+}
+
+static std::shared_ptr<GraphicsImage> faceEradicatedPortrait(int face) {
+    if (face >= 25 && face <= 29) {
+        std::string name = fmt::format("{}ERAD", pPlayerPortraitsNames[face]);
+        if (engine->resources()->hasIcon(name))
+            return assets->getIcon(name);
+    }
+    return assets->getIcon("ERADCATE");
+}
+
+static void loadPlayerPortraits(int slot, int face) {
+    for (unsigned j = 0; j < 56; ++j)
+        game_ui_player_faces[slot][j] = faceFramePortrait(face, j);
+    game_ui_player_face_dead[slot] = faceDeadPortrait(face);
+    game_ui_player_face_eradicated[slot] = faceEradicatedPortrait(face);
+}
+
 //----- (00491CB5) --------------------------------------------------------
 void GameUI_LoadPlayerPortraitsAndVoices() {
-    for (unsigned i = 0; i < 4; ++i) {
-        for (unsigned j = 0; j < 56; ++j) {
-            game_ui_player_faces[i][j] = assets->getIcon(
-                fmt::format("{}{:02}", pPlayerPortraitsNames[pParty->pCharacters[i].uCurrentFace], j + 1));
-        }
-    }
-
-    game_ui_player_face_eradicated =
-        assets->getIcon("ERADCATE");
-    game_ui_player_face_dead = assets->getIcon("DEAD");
+    for (int i = 0; i < pParty->pCharacters.size(); ++i)
+        loadPlayerPortraits(i, pParty->pCharacters[i].uCurrentFace);
     /*
         if (SoundSetAction[24][0])
         {
@@ -234,12 +261,7 @@ void GameUI_LoadPlayerPortraitsAndVoices() {
 
 //----- (00491DE7) --------------------------------------------------------
 void GameUI_ReloadPlayerPortraits(int player_id, int face_id) { // the transition from the zombies to the normal state
-    for (unsigned i = 0; i <= 55; ++i) {
-        auto filename =
-            fmt::format("{}{:02}", pPlayerPortraitsNames[face_id], i + 1);
-        game_ui_player_faces[player_id][i] =
-            assets->getIcon(filename);
-    }
+    loadPlayerPortraits(player_id, face_id);
 }
 
 //----- (00414D24) --------------------------------------------------------
@@ -669,10 +691,12 @@ void GameUI_DrawFoodAndGold() {
 
 //----- (0041B0C9) --------------------------------------------------------
 void GameUI_DrawLifeManaBars() {
+    bool party5 = pParty->pCharacters.size() > 4;
     for (int i = 0; i < pParty->pCharacters.size(); ++i) {
         if (pParty->pCharacters[i].health > 0) {
             int v17 = 0;
-            if (i == 2 || i == 3) v17 = 2;
+            if (!party5 && (i == 2 || i == 3)) v17 = 2;
+            int barX = v17 + (party5 ? pHealthBarPos5[i] : pHealthBarPos[i]);
             double hpFillRatio = (double)pParty->pCharacters[i].health / (double)pParty->pCharacters[i].GetMaxHealth();
 
             std::shared_ptr<GraphicsImage> pTextureHealth = game_ui_bar_green;
@@ -687,11 +711,11 @@ void GameUI_DrawLifeManaBars() {
             if (hpFillRatio > 0.0) {
                 int height = pTextureHealth->height() * hpFillRatio;
                 render->SetUIClipRect(Recti(
-                    v17 + pHealthBarPos[i],
+                    barX,
                     pTextureHealth->height() - height + pHealthManaBarYPos,
                     pTextureHealth->width(),
                     height));
-                render->DrawQuad2D(pTextureHealth, {v17 + pHealthBarPos[i], pHealthManaBarYPos});
+                render->DrawQuad2D(pTextureHealth, {barX, pHealthManaBarYPos});
                 render->ResetUIClipRect();
             }
         }
@@ -700,13 +724,14 @@ void GameUI_DrawLifeManaBars() {
             if (mpFillRatio > 1.0)
                 mpFillRatio = 1.0;
             int v17 = 0;
-            if (i == 2) v17 = 1;
+            if (!party5 && i == 2) v17 = 1;
+            int barX = v17 + (party5 ? pManaBarPos5[i] : pManaBarPos[i]);
             int height = mpFillRatio * game_ui_bar_blue->height();
             render->SetUIClipRect(Recti(
-                v17 + pManaBarPos[i],
+                barX,
                 game_ui_bar_blue->height() - height + pHealthManaBarYPos,
                 game_ui_bar_blue->width(), height));
-            render->DrawQuad2D(game_ui_bar_blue, {v17 + pManaBarPos[i], pHealthManaBarYPos});
+            render->DrawQuad2D(game_ui_bar_blue, {barX, pHealthManaBarYPos});
             render->ResetUIClipRect();
         }
     }
@@ -1047,7 +1072,7 @@ void GameUI_WritePointedObjectStatusString() {
 void GameUI_DrawCharacterSelectionFrame() {
     if (pParty->hasActiveCharacter())
         render->DrawQuad2D(game_ui_player_selection_frame,
-            {pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing[pParty->activeCharacterIndex()] - 9, 380});
+            {playerPortraitX(pParty->activeCharacterIndex()) - 9, 380});
 }
 
 //----- (0044162D) --------------------------------------------------------
@@ -1087,14 +1112,15 @@ void GameUI_DrawPartySpells() {
     }
 
     for (int i = 0; i < pParty->pCharacters.size(); ++i) {
+        int buffX = playerPortraitX(i) + (pParty->pCharacters.size() > 4 ? 63 : 72);
         if (pParty->pCharacters[i].pCharacterBuffs[CHARACTER_BUFF_HAMMERHANDS].Active())
-            render->DrawQuad2D(game_ui_playerbuff_hammerhands, {pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing[i] + 72, 427});
+            render->DrawQuad2D(game_ui_playerbuff_hammerhands, {buffX, 427});
         if (pParty->pCharacters[i].pCharacterBuffs[CHARACTER_BUFF_BLESS].Active())
-            render->DrawQuad2D(game_ui_playerbuff_bless, {pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing[i] + 72, 393});
+            render->DrawQuad2D(game_ui_playerbuff_bless, {buffX, 393});
         if (pParty->pCharacters[i].pCharacterBuffs[CHARACTER_BUFF_PRESERVATION].Active())
-            render->DrawQuad2D(game_ui_playerbuff_preservation, {pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing[i] + 72, 410});
+            render->DrawQuad2D(game_ui_playerbuff_preservation, {buffX, 410});
         if (pParty->pCharacters[i].pCharacterBuffs[CHARACTER_BUFF_PAIN_REFLECTION].Active())
-            render->DrawQuad2D(game_ui_playerbuff_pain_reflection, {pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing[i] + 72, 444});
+            render->DrawQuad2D(game_ui_playerbuff_pain_reflection, {buffX, 444});
     }
 }
 
@@ -1107,20 +1133,20 @@ void GameUI_DrawPortraits() {
     for (int i = 0; i < pParty->pCharacters.size(); ++i) {
         Character *pPlayer = &pParty->pCharacters[i];
         if (pPlayer->IsEradicated()) {
-            pPortrait = game_ui_player_face_eradicated;
+            pPortrait = game_ui_player_face_eradicated[i];
             if (pParty->pPartyBuffs[PARTY_BUFF_INVISIBILITY].Active()) {
-                render->DrawQuad2D(pPortrait, {pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing[i], 387}, colorTable.MediumGrey); // was 388
+                render->DrawQuad2D(pPortrait, {playerPortraitX(i), 387}, colorTable.MediumGrey); // was 388
             } else {
-                render->DrawQuad2D(pPortrait, {pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing[i] + 1, 387}); // was 388
+                render->DrawQuad2D(pPortrait, {playerPortraitX(i) + 1, 387}); // was 388
             }
             continue;
         }
         if (pPlayer->IsDead()) {
-            pPortrait = game_ui_player_face_dead;
+            pPortrait = game_ui_player_face_dead[i];
             if (pParty->pPartyBuffs[PARTY_BUFF_INVISIBILITY].Active()) {
-                render->DrawQuad2D(pPortrait, {pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing[i], 388}, colorTable.MediumGrey);
+                render->DrawQuad2D(pPortrait, {playerPortraitX(i), 388}, colorTable.MediumGrey);
             } else {
-                render->DrawQuad2D(pPortrait, {pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing[i] + 1, 388});
+                render->DrawQuad2D(pPortrait, {playerPortraitX(i) + 1, 388});
             }
             continue;
         }
@@ -1136,9 +1162,9 @@ void GameUI_DrawPortraits() {
             pPlayer->portraitImageIndex = faceTextureIndex - 1;
             pPortrait = game_ui_player_faces[i][pPlayer->portraitImageIndex]; // pFace = (Texture_MM7*)game_ui_player_faces[i][pFrame->uTextureID];
             if (pParty->pPartyBuffs[PARTY_BUFF_INVISIBILITY].Active()) {
-                render->DrawQuad2D(pPortrait, {pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing[i], 388}, colorTable.MediumGrey);
+                render->DrawQuad2D(pPortrait, {playerPortraitX(i), 388}, colorTable.MediumGrey);
             } else {
-                render->DrawQuad2D(pPortrait, {pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing[i] + 1, 388});
+                render->DrawQuad2D(pPortrait, {playerPortraitX(i) + 1, 388});
             }
             continue;
         }
@@ -1158,7 +1184,7 @@ void GameUI_DrawPortraits() {
                     }
 
                     render->DrawQuad2D(alert_texture,
-                        {pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing[pTurnEngine->pQueue[i].uPackedID.id()] - 4, 384}); // was 385
+                        {playerPortraitX(pTurnEngine->pQueue[i].uPackedID.id()) - 4, 384}); // was 385
                 }
             }
         }
@@ -1172,7 +1198,7 @@ void GameUI_DrawPortraits() {
                     alert_texture = game_ui_player_alert_yellow;
                 }
 
-                render->DrawQuad2D(alert_texture, {pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing[i] - 4, 384}); // was 385
+                render->DrawQuad2D(alert_texture, {playerPortraitX(i) - 4, 384}); // was 385
             }
         }
     }

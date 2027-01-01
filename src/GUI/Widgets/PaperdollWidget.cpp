@@ -9,6 +9,7 @@
 
 #include "Engine/AssetsManager.h"
 #include "Engine/Engine.h"
+#include "Engine/Resources/ResourceManager.h"
 #include "Engine/Graphics/Image.h"
 #include "Engine/Graphics/Renderer/Renderer.h"
 #include "Engine/Objects/Character.h"
@@ -29,15 +30,15 @@ HitMap<int> equipmentHitMap;
 
 int bRingsShownInCharScreen; // 5118E0
 
-std::shared_ptr<GraphicsImage> paperdoll_drhs[4];
-std::shared_ptr<GraphicsImage> paperdoll_dlhus[4];
-std::shared_ptr<GraphicsImage> paperdoll_dlhs[4];
-std::shared_ptr<GraphicsImage> paperdoll_dbods[5];
+std::shared_ptr<GraphicsImage> paperdoll_drhs[PartyMembers::CAPACITY];
+std::shared_ptr<GraphicsImage> paperdoll_dlhus[PartyMembers::CAPACITY];
+std::shared_ptr<GraphicsImage> paperdoll_dlhs[PartyMembers::CAPACITY];
+std::shared_ptr<GraphicsImage> paperdoll_dbods[PartyMembers::CAPACITY];
 IndexedArray<std::array<std::array<std::shared_ptr<GraphicsImage>, 3>, 17>, BODY_TYPE_FIRST, BODY_TYPE_LAST> paperdoll_armor_texture; // 0x511294
 // int paperdoll_array_51132C[165];
-std::shared_ptr<GraphicsImage> paperdoll_dlaus[5];
-std::shared_ptr<GraphicsImage> paperdoll_dlads[4];
-std::array<std::shared_ptr<GraphicsImage>, 25> paperdoll_flying_feet; // 005115E0
+std::shared_ptr<GraphicsImage> paperdoll_dlaus[PartyMembers::CAPACITY];
+std::shared_ptr<GraphicsImage> paperdoll_dlads[PartyMembers::CAPACITY];
+std::array<std::shared_ptr<GraphicsImage>, 30> paperdoll_flying_feet; // 005115E0
 IndexedArray<std::array<std::shared_ptr<GraphicsImage>, 6>, BODY_TYPE_FIRST, BODY_TYPE_LAST> paperdoll_boots_texture; // 511638
 IndexedArray<std::array<std::shared_ptr<GraphicsImage>, 10>, BODY_TYPE_FIRST, BODY_TYPE_LAST> paperdoll_cloak_collar_texture;
 IndexedArray<std::array<std::shared_ptr<GraphicsImage>, 10>, BODY_TYPE_FIRST, BODY_TYPE_LAST> paperdoll_cloak_texture;
@@ -323,36 +324,42 @@ const IndexedArray<std::array<std::array<int, 2>, 17>, BODY_TYPE_FIRST, BODY_TYP
     }}},
 };
 
-static constexpr std::array<const char *, 25> dlad_texnames_by_face = {
+static constexpr std::array<const char *, 30> dlad_texnames_by_face = {
     "pc01lad", "pc02lad", "pc03lad", "pc04lad", "pc05lad", "pc06lad", "pc07lad",
     "pc08lad", "pc09lad", "pc10lad", "pc11lad", "pc12lad", "pc13lad", "pc14lad",
     "pc15lad", "pc16lad", "pc17lad", "pc18lad", "pc19lad", "pc20lad", "pc21lad",
-    "pc22lad", "pc23lad", "pc24lad", "pc25lad"};
-static constexpr std::array<const char *, 25> dlau_texnames_by_face = {
+    "pc22lad", "pc23lad", "pc24lad", "pc25lad", "pc26lad", "pc27lad", "pc28lad",
+    "pc29lad", "pc30lad"};
+static constexpr std::array<const char *, 30> dlau_texnames_by_face = {
     "pc01lau", "pc02lau", "pc03lau", "pc04lau", "pc05lau", "pc06lau", "pc07lau",
     "pc08lau", "pc09lau", "pc10lau", "pc11lau", "pc12lau", "pc13lau", "pc14lau",
     "pc15lau", "pc16lau", "pc17lau", "pc18lau", "pc19lau", "pc20lau", "pc21lau",
-    "pc22lau", "pc23lau", "pc24lau", "pc25lau"};
-static constexpr std::array<const char *, 25> dbod_texnames_by_face = {
+    "pc22lau", "pc23lau", "pc24lau", "pc25lau", "pc26lau", "pc27lau", "pc28lau",
+    "pc29lau", "pc30lau"};
+static constexpr std::array<const char *, 30> dbod_texnames_by_face = {
     "pc01bod", "pc02bod", "pc03bod", "pc04bod", "pc05bod", "pc06bod", "pc07bod",
     "pc08bod", "pc09bod", "pc10bod", "pc11bod", "pc12bod", "pc13bod", "pc14bod",
     "pc15bod", "pc16bod", "pc17bod", "pc18bod", "pc19bod", "pc20bod", "pc21bod",
-    "pc22bod", "pc23bod", "pc24bod", "pc25bod"};
-static constexpr std::array<const char *, 25> drh_texnames_by_face = {
+    "pc22bod", "pc23bod", "pc24bod", "pc25bod", "pc26bod", "pc27bod", "pc28bod",
+    "pc29bod", "pc30bod"};
+static constexpr std::array<const char *, 30> drh_texnames_by_face = {
     "pc01rh", "pc02rh", "pc03rh", "pc04rh", "pc05rh", "pc06rh", "pc07rh",
     "pc08rh", "pc09rh", "pc10rh", "pc11rh", "pc12rh", "pc13rh", "pc14rh",
     "pc15rh", "pc16rh", "pc17rh", "pc18rh", "pc19rh", "pc20rh", "pc21rh",
-    "pc22rh", "pc23rh", "pc24rh", "pc25rh"};
-static constexpr std::array<const char *, 25> dlh_texnames_by_face = {
+    "pc22rh", "pc23rh", "pc24rh", "pc25rh", "pc26rh", "pc27rh", "pc28rh",
+    "pc29rh", "pc30rh"};
+static constexpr std::array<const char *, 30> dlh_texnames_by_face = {
     "pc01lh", "pc02lh", "pc03lh", "pc04lh", "pc05lh", "pc06lh", "pc07lh",
     "pc08lh", "pc09lh", "pc10lh", "pc11lh", "pc12lh", "pc13lh", "pc14lh",
     "pc15lh", "pc16lh", "pc17lh", "pc18lh", "pc19lh", "pc20lh", "pc21lh",
-    "pc22lh", "pc23lh", "pc24lh", "pc25lh"};
-static constexpr std::array<const char *, 25> dlhu_texnames_by_face = {
+    "pc22lh", "pc23lh", "pc24lh", "pc25lh", "pc26lh", "pc27lh", "pc28lh",
+    "pc29lh", "pc30lh"};
+static constexpr std::array<const char *, 30> dlhu_texnames_by_face = {
     "pc01lhu", "pc02lhu", "pc03lhu", "pc04lhu", "pc05lhu", "pc06lhu", "pc07lhu",
     "pc08lhu", "pc09lhu", "pc10lhu", "pc11lhu", "pc12lhu", "pc13lhu", "pc14lhu",
     "pc15lhu", "pc16lhu", "pc17lhu", "pc18lhu", "pc19lhu", "pc20lhu", "pc21lhu",
-    "pc22lhu", "pc23lhu", "pc24lhu", "pc25lhu"};
+    "pc22lhu", "pc23lhu", "pc24lhu", "pc25lhu", "pc26lhu", "pc27lhu", "pc28lhu",
+    "pc29lhu", "pc30lhu"};
 
 std::shared_ptr<GraphicsImage> ui_character_inventory_magnification_glass;
 std::shared_ptr<GraphicsImage> ui_character_inventory_paperdoll_background;
@@ -753,18 +760,28 @@ void WetsuitOn(int characterIndex) {
 
 void WetsuitOff(int characterIndex) {
     Character *player = &pParty->pCharacters[characterIndex];
+    int face = player->uCurrentFace;
+    int fallbackFace = playerFaceArtFallback(face);
+    auto facePart = [&](const auto &names) {
+        if (face >= 25 && face <= 29 && !engine->resources()->hasIcon(names[face]))
+            return assets->getIcon(names[fallbackFace]);
+        return assets->getIcon(names[face]);
+    };
 
-    paperdoll_dbods[characterIndex] = assets->getIcon(dbod_texnames_by_face[player->uCurrentFace]);
-    paperdoll_dlads[characterIndex] = assets->getIcon(dlad_texnames_by_face[player->uCurrentFace]);
-    paperdoll_dlaus[characterIndex] = assets->getIcon(dlau_texnames_by_face[player->uCurrentFace]);
-    paperdoll_drhs[characterIndex] = assets->getIcon(drh_texnames_by_face[player->uCurrentFace]);
-    paperdoll_dlhs[characterIndex] = assets->getIcon(dlh_texnames_by_face[player->uCurrentFace]);
-    paperdoll_dlhus[characterIndex] = assets->getIcon(dlhu_texnames_by_face[player->uCurrentFace]);
+    paperdoll_dbods[characterIndex] = facePart(dbod_texnames_by_face);
+    paperdoll_dlads[characterIndex] = facePart(dlad_texnames_by_face);
+    paperdoll_dlaus[characterIndex] = facePart(dlau_texnames_by_face);
+    paperdoll_drhs[characterIndex] = facePart(drh_texnames_by_face);
+    paperdoll_dlhs[characterIndex] = facePart(dlh_texnames_by_face);
+    paperdoll_dlhus[characterIndex] = facePart(dlhu_texnames_by_face);
 
     if (player->uCurrentFace == 12 || player->uCurrentFace == 13)
         paperdoll_dbrds[player->uCurrentFace] = assets->getIcon(fmt::format("pc{:02}brd", player->uCurrentFace + 1));
 
-    paperdoll_flying_feet[player->uCurrentFace] = assets->getIcon(fmt::format("item281pc{:02}", player->uCurrentFace + 1));
+    std::string feetName = fmt::format("item281pc{:02}", face + 1);
+    if (face >= 25 && face <= 29 && !engine->resources()->hasIcon(feetName))
+        feetName = fmt::format("item281pc{:02}", fallbackFace + 1);
+    paperdoll_flying_feet[player->uCurrentFace] = assets->getIcon(feetName);
 }
 
 bool ringscreenactive() { return bRingsShownInCharScreen; }
