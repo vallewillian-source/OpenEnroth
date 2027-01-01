@@ -530,10 +530,12 @@ void OutdoorLocation::Load(std::string_view filename, int days_played, int respa
 
 //----- (0047EF60) --------------------------------------------------------
 int OutdoorLocation::UpdateDiscoveredArea(Vec2i gridPos) {
+    Vec2i topLeft = gridToWorld(gridPos);
+    Pointi center = revealCellByWorldPos(Vec3f(topLeft.x + 256.0f, topLeft.y - 256.0f, 0.0f));
     for (int i = -10; i < 10; i++) {
-        int currYpos = gridPos.y + i - 20;
+        int currYpos = center.y + i;
         for (int j = -10; j < 10; j++) {
-            int currXpos = gridPos.x + j - 20;
+            int currXpos = center.x + j;
             int distanceSquared = i * i + j * j;
             if (distanceSquared <= 100 && currYpos >= 0 && currYpos <= 87 && currXpos >= 0 && currXpos <= 87) {
                 unsigned char v13 = 1 << (7 - currXpos % 8);
@@ -562,6 +564,14 @@ bool OutdoorLocation::IsMapCellPartiallyRevealed(int x_pos, int y_pos) {
     } else {
         return (uPartiallyRevealedCellOnMap[y_pos][x_pos / 8] & (1 << (7 - (x_pos) % 8))) != 0;
     }
+}
+
+Pointi OutdoorLocation::revealCellByWorldPos(const Vec3f &worldPos) const {
+    // The 88 x 88 reveal grid covers the central 88 cells in shipped maps and the whole map in large maps.
+    double halfExtent = pTerrain.isLargeMap() ? pTerrain.mapHalfExtent() : 44.0 * 512.0;
+    int x = static_cast<int>(std::floor((worldPos.x + halfExtent) / (2.0 * halfExtent) * 88.0));
+    int y = static_cast<int>(std::floor((halfExtent - worldPos.y) / (2.0 * halfExtent) * 88.0));
+    return Pointi(x, y);
 }
 
 //----- (0047F138) --------------------------------------------------------

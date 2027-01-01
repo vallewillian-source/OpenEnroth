@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <cmath>
+#include <cstdint>
 #include <memory>
 #include <span>
 #include <string>
@@ -60,27 +61,38 @@ void GameUI_DrawMinimap(const Recti &rect, int zoom) {
         bool partymoved = true; // TODO(pskelton): actually check for party movement
 
         if (partymoved) {
-            int imageWidth = viewparams->location_minimap->width(); // Assume a square image.
+            int imageWidth = viewparams->location_minimap->width();
+            int imageHeight = viewparams->location_minimap->height();
+            int64_t halfExtent = pOutdoor->pTerrain.mapHalfExtent();
 
-            // Party position in fixpoint image coordinates.
-            // Map is 2^16 by 2^16 in in-game coords, but (0, 0) is in the center of the map.
-            int partyx16 = static_cast<int>(pParty->pos.x + 32768) * imageWidth;
-            int partyy16 = static_cast<int>(32768 - pParty->pos.y) * imageWidth;
+            // Party position in fixpoint image coordinates (16.16). The minimap image covers the whole map.
+            int64_t partyx16 = static_cast<int64_t>(pParty->pos.x + halfExtent) * imageWidth * 65536 / (2 * halfExtent);
+            int64_t partyy16 = static_cast<int64_t>(halfExtent - pParty->pos.y) * imageHeight * 65536 / (2 * halfExtent);
 
             // Top-left corner position in fixpoint image coordinates.
-            int startx16 = partyx16 - (rect.w << 16) / (2 * zoom) * imageWidth;
-            int starty16 = partyy16 - (rect.h << 16) / (2 * zoom) * imageWidth;
+            int64_t startx16 = partyx16 - (static_cast<int64_t>(rect.w) << 16) / (2 * zoom) * imageWidth;
+            int64_t starty16 = partyy16 - (static_cast<int64_t>(rect.h) << 16) / (2 * zoom) * imageHeight;
 
             // TODO(pskelton): could stretch texture rather than rescale
             assert(rect.w == 137 && rect.h == 117);
 
-            RgbaImage minimapImage = RgbaImage::solid(Color(), rect.size());
-            int step16 = (1 << 16) * imageWidth / zoom;
-            for (int dstY = 0, srcY16 = starty16; dstY < rect.h; ++dstY, srcY16 += step16) {
+            RgbaImage minimapImage = RgbaImage::solid(colorTable.Black, rect.size());
+            const RgbaImage &minimap = viewparams->location_minimap->rgba();
+            int64_t stepX16 = (static_cast<int64_t>(1) << 16) * imageWidth / zoom;
+            int64_t stepY16 = (static_cast<int64_t>(1) << 16) * imageHeight / zoom;
+            int64_t srcY16 = starty16;
+            for (int dstY = 0; dstY < rect.h; ++dstY, srcY16 += stepY16) {
+                int srcY = static_cast<int>(srcY16 >> 16);
+                if (srcY < 0 || srcY >= imageHeight)
+                    continue;
                 std::span<Color> dstLine = minimapImage[dstY];
-                std::span<const Color> srcLine = viewparams->location_minimap->rgba()[srcY16 >> 16];
-                for (int dstX = 0, srcX16 = startx16; dstX < rect.w; ++dstX, srcX16 += step16)
-                    dstLine[dstX] = srcLine[srcX16 >> 16];
+                std::span<const Color> srcLine = minimap[srcY];
+                int64_t srcX16 = startx16;
+                for (int dstX = 0; dstX < rect.w; ++dstX, srcX16 += stepX16) {
+                    int srcX = static_cast<int>(srcX16 >> 16);
+                    if (srcX >= 0 && srcX < imageWidth)
+                        dstLine[dstX] = srcLine[srcX];
+                }
             }
 
             // draw image
@@ -147,6 +159,7 @@ void GameUI_DrawMinimap(const Recti &rect, int zoom) {
 
     // opengl needs slightly modified lines to show up properly
     int lineadj = 1;
+    float minimapWorldSpan = uCurrentlyLoadedLevelType == LEVEL_OUTDOOR ? 2.0f * pOutdoor->pTerrain.mapHalfExtent() : 65536.0f;
 
     // draw objects on the minimap
     if (bWizardEyeActive) {
@@ -155,8 +168,8 @@ void GameUI_DrawMinimap(const Recti &rect, int zoom) {
                 if (pSpriteObjects[i].spriteId == SPRITE_NULL || !pSpriteObjects[i].uObjectDescID)
                     continue;
                 // if (uWizardEyeSkillLevel == 1
-                pPoint_X = center.x + (pSpriteObjects[i].vPosition.x - pParty->pos.x) * zoom / 65536.0f;
-                pPoint_Y = center.y - (pSpriteObjects[i].vPosition.y - pParty->pos.y) * zoom / 65536.0f;
+                pPoint_X = center.x + (pSpriteObjects[i].vPosition.x - pParty->pos.x) * zoom / minimapWorldSpan;
+                pPoint_Y = center.y - (pSpriteObjects[i].vPosition.y - pParty->pos.y) * zoom / minimapWorldSpan;
                 // if ( pPoint_X >= render->raster_clip_x && pPoint_X <=
                 // render->raster_clip_z &&
                 //     pPoint_Y >= render->raster_clip_y && pPoint_Y <=
@@ -191,8 +204,8 @@ void GameUI_DrawMinimap(const Recti &rect, int zoom) {
             if (actor.aiState != Removed &&
                 actor.aiState != Disabled &&
                 (actor.aiState == Dead || actor.ActorNearby())) {
-                pPoint_X = center.x + (actor.pos.x - pParty->pos.x) * zoom / 65536.0f;
-                pPoint_Y = center.y - (actor.pos.y - pParty->pos.y) * zoom / 65536.0f;
+                pPoint_X = center.x + (actor.pos.x - pParty->pos.x) * zoom / minimapWorldSpan;
+                pPoint_Y = center.y - (actor.pos.y - pParty->pos.y) * zoom / minimapWorldSpan;
                 // if ( pPoint_X >= render->raster_clip_x && pPoint_X <=
                 // render->raster_clip_z
                 //  && pPoint_Y >= render->raster_clip_y && pPoint_Y <=
@@ -225,8 +238,8 @@ void GameUI_DrawMinimap(const Recti &rect, int zoom) {
         }
         for (unsigned i = 0; i < (signed int)pLevelDecorations.size(); ++i) {
             if (pLevelDecorations[i].uFlags & LEVEL_DECORATION_VISIBLE_ON_MAP) {
-                pPoint_X = center.x + (pLevelDecorations[i].vPosition.x - pParty->pos.x) * zoom / 65536.0f;
-                pPoint_Y = center.y - (pLevelDecorations[i].vPosition.y - pParty->pos.y) * zoom / 65536.0f;
+                pPoint_X = center.x + (pLevelDecorations[i].vPosition.x - pParty->pos.x) * zoom / minimapWorldSpan;
+                pPoint_Y = center.y - (pLevelDecorations[i].vPosition.y - pParty->pos.y) * zoom / minimapWorldSpan;
 
                 // if ( pPoint_X >= render->raster_clip_x && pPoint_X <=
                 // render->raster_clip_z
@@ -278,7 +291,10 @@ std::string GameUI_GetMinimapHintText() {
     Pointi mousePos = mouse->position();
     pX = mousePos.x;
     pY = mousePos.y;
-    v3 = 1.0 / (float)((signed int)viewparams->uMinimapZoom * 0.000015258789);
+    if (uCurrentlyLoadedLevelType == LEVEL_OUTDOOR && pOutdoor->pTerrain.isLargeMap())
+        v3 = 2.0 * pOutdoor->pTerrain.mapHalfExtent() / viewparams->uMinimapZoom;
+    else
+        v3 = 1.0 / (float)((signed int)viewparams->uMinimapZoom * 0.000015258789);
     global_coord_X =
         (int64_t)((double)(pX - 557) * v3 + (double)pParty->pos.x);
     global_coord_Y =

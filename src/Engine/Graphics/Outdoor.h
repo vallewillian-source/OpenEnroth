@@ -43,6 +43,12 @@ struct OutdoorLocation {
     int UpdateDiscoveredArea(Vec2i gridPos);
     bool IsMapCellFullyRevealed(signed int a2, signed int a3);
     bool IsMapCellPartiallyRevealed(signed int a2, signed int a3);
+
+    /**
+     * @param worldPos                  World coordinates.
+     * @return                          Cell in the 88 x 88 map reveal grid that contains worldPos, without clamping.
+     */
+    Pointi revealCellByWorldPos(const Vec3f &worldPos) const;
     bool PrepareDecorations();
     bool InitializeActors(MapId a1);
     double GetFogDensityByTime();

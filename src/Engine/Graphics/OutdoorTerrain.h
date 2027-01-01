@@ -91,6 +91,25 @@ class OutdoorTerrain {
     }
 
     /**
+     * @return                          World half extent of the square covered by the location minimap image.
+     */
+    [[nodiscard]] int mapHalfExtent() const {
+        return outdoorGridCenter * 512;
+    }
+
+    /**
+     * @param worldPos                  World coordinates, only xy component is used.
+     * @param imageSize                 Size of the location minimap image.
+     * @return                          Position in minimap image pixels with (0, 0) at the top-left corner.
+     */
+    [[nodiscard]] Vec2f mapImagePosByWorldPos(const Vec3f &worldPos, Sizei imageSize) const {
+        double halfExtent = mapHalfExtent();
+        return Vec2f(
+            static_cast<float>((worldPos.x + halfExtent) / (2.0 * halfExtent) * imageSize.w),
+            static_cast<float>((halfExtent - worldPos.y) / (2.0 * halfExtent) * imageSize.h));
+    }
+
+    /**
      * @param gridPos                   Grid coordinates.
      * @return                          Terrain height at `gridPos`.
      * @offset 0x00488F2E, 0x0047EE16
