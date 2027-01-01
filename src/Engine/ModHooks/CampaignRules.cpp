@@ -34,6 +34,14 @@ class Mm7CampaignRules final : public CampaignRules {
         return nullptr;
     }
 
+    virtual std::optional<CampaignSpellRules> spellRules(SpellId) const override {
+        return std::nullopt;
+    }
+
+    virtual std::span<const SpellId> spellbookSpells(MagicSchool) const override {
+        return {};
+    }
+
     virtual void updateStealth(std::span<const CampaignStealthMember>, Vec3f, float, float) const override {}
 
     virtual double enemyNoticeDistance(double distance, bool) const override {

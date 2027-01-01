@@ -1,10 +1,13 @@
 #include "GUI/UI/UISpellbook.h"
 
 #include <memory>
+#include <span>
 #include <string>
+#include <vector>
 
 #include "Engine/AssetsManager.h"
 #include "Engine/Engine.h"
+#include "Engine/ModHooks/CampaignRules.h"
 #include "Engine/Objects/CharacterEnumFunctions.h"
 #include "Engine/Graphics/Renderer/Renderer.h"
 #include "Engine/Graphics/Viewport.h"
@@ -82,6 +85,23 @@ static constexpr IndexedArray<std::array<int, 2>, MAGIC_SCHOOL_FIRST, MAGIC_SCHO
     {MAGIC_SCHOOL_DARK,     {416, 307}}
 }};
 
+static std::vector<SpellId> spellbookSpellsFor(MagicSchool page) {
+    std::span<const SpellId> campaignSpells = campaignRules().spellbookSpells(page);
+    if (!campaignSpells.empty())
+        return {campaignSpells.begin(), campaignSpells.end()};
+    std::vector<SpellId> spells;
+    for (SpellId spell : spellsForMagicSchool(page))
+        spells.push_back(spell);
+    return spells;
+}
+
+static int spellbookIconSlot(MagicSchool page, SpellId spell) {
+    int index = spellIndexInMagicSchool(spell);
+    if (!campaignRules().spellbookSpells(page).empty())
+        return index + 1;
+    return pSpellbookSpellIndices[page][index + 1];
+}
+
 SpellId spellbookSelectedSpell;
 
 GUIWindow_Spellbook::GUIWindow_Spellbook() : GUIWindow(WINDOW_SPELL_BOOK, {0, 0}, render->GetRenderDimensions()) {
@@ -109,14 +129,15 @@ void GUIWindow_Spellbook::openSpellbook() {
     loadSpellbook();
 
     MagicSchool chapter = player.lastOpenedSpellbookPage;
-    for (SpellId spell : spellsForMagicSchool(chapter)) {
+    for (SpellId spell : spellbookSpellsFor(chapter)) {
         if (!player.bHaveSpell[spell] && !engine->config->debug.AllMagic.value())
             continue;
 
         int index = spellIndexInMagicSchool(spell);
+        int slot = spellbookIconSlot(chapter, spell);
         CreateButton(fmt::format("SpellBook_Spell{}", index),
-                     {pViewport.x + pIconPos[chapter][pSpellbookSpellIndices[chapter][index + 1]].Xpos,
-                     pViewport.y + pIconPos[chapter][pSpellbookSpellIndices[chapter][index + 1]].Ypos},
+                     {pViewport.x + pIconPos[chapter][slot].Xpos,
+                     pViewport.y + pIconPos[chapter][slot].Ypos},
                      SBPageSSpellsTextureList[index + 1]->size(), BUTTON_TYPE_NORMAL, UIMSG_Spellbook_ShowHightlightedSpellInfo,
                      UIMSG_SelectSpell, std::to_underlying(spell));
         pageSpells++;
@@ -173,14 +194,15 @@ void GUIWindow_Spellbook::Update() {
 
             Pointi mousePos = mouse->position();
 
-            for (SpellId spell : spellsForMagicSchool(player.lastOpenedSpellbookPage)) {
+            for (SpellId spell : spellbookSpellsFor(player.lastOpenedSpellbookPage)) {
                 int index = spellIndexInMagicSchool(spell);
                 if (player.bHaveSpell[spell] || engine->config->debug.AllMagic.value()) {
                     // this should check if player knows spell
                     if (SBPageSSpellsTextureList[index + 1]) {
                         std::shared_ptr<GraphicsImage> pTexture = spellbookSelectedSpell == spell ? SBPageCSpellsTextureList[index + 1] : SBPageSSpellsTextureList[index + 1];
                         if (pTexture) {
-                            SpellBookIconPos &iconPos = pIconPos[player.lastOpenedSpellbookPage][pSpellbookSpellIndices[player.lastOpenedSpellbookPage][index + 1]];
+                            MagicSchool page = player.lastOpenedSpellbookPage;
+                            SpellBookIconPos &iconPos = pIconPos[page][spellbookIconSlot(page, spell)];
 
                             pX_coord = pViewport.x + iconPos.Xpos;
                             pY_coord = pViewport.y + iconPos.Ypos;
@@ -213,15 +235,16 @@ void GUIWindow_Spellbook::loadSpellbook() {
         spellbookSelectedSpell = SPELL_NONE;
     }
 
-    for (SpellId spell : spellsForMagicSchool(page)) {
+    for (SpellId spell : spellbookSpellsFor(page)) {
         if (pParty->activeCharacter().bHaveSpell[spell] || engine->config->debug.AllMagic.value()) {
             int index = spellIndexInMagicSchool(spell);
+            int slot = spellbookIconSlot(page, spell);
             std::string pContainer;
 
-            pContainer = fmt::format("SB{}S{:02}", spellbook_texture_filename_suffices[page], pSpellbookSpellIndices[page][index + 1]);
+            pContainer = fmt::format("SB{}S{:02}", spellbook_texture_filename_suffices[page], slot);
             SBPageSSpellsTextureList[index + 1] = assets->getIcon(pContainer);
 
-            pContainer = fmt::format("SB{}C{:02}", spellbook_texture_filename_suffices[page], pSpellbookSpellIndices[page][index + 1]);
+            pContainer = fmt::format("SB{}C{:02}", spellbook_texture_filename_suffices[page], slot);
             SBPageCSpellsTextureList[index + 1] = assets->getIcon(pContainer);
         }
     }

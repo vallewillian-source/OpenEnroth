@@ -8,6 +8,7 @@
 
 #include "Engine/ModHooks/CampaignRules.h"
 
+#include "Spells.h"
 #include "Stealth.h"
 
 /**
@@ -24,6 +25,8 @@ class Campaign1567Rules final : public CampaignRules {
     virtual std::optional<Class> classForFace(int face) const override;
     virtual std::optional<int> faceForClass(Class classType) const override;
     virtual const CampaignClassRules *classRules(Class classType) const override;
+    virtual std::optional<CampaignSpellRules> spellRules(SpellId spell) const override;
+    virtual std::span<const SpellId> spellbookSpells(MagicSchool school) const override;
     virtual void updateStealth(std::span<const CampaignStealthMember> party, Vec3f partyPos, float dtSeconds,
                                float walkSpeed) const override;
     virtual double enemyNoticeDistance(double distance, bool alreadyNoticed) const override;
@@ -36,4 +39,5 @@ class Campaign1567Rules final : public CampaignRules {
     std::array<CampaignFaceRules, 5> _faces;
     std::vector<std::pair<Class, CampaignClassRules>> _classes;
     mutable Stealth _stealth;
+    Campaign1567Spells _spells;
 };

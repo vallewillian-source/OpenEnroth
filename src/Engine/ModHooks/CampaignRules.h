@@ -69,6 +69,40 @@ struct CampaignClassRules {
 };
 
 /**
+ * What a campaign spell targets.
+ */
+enum class CampaignSpellTarget {
+    NONE, // Cast immediately, affecting the party or nearby actors.
+    CHARACTER, // One party member, picked by the player.
+    ACTOR, // One actor, picked by the player or the quick cast target search.
+};
+
+/**
+ * Which existing spell behavior a campaign spell reuses.
+ */
+enum class CampaignSpellEffect {
+    NONE,
+    HEAL_ALLY, // First Aid heal on one party member.
+    CURE_POISON_DISEASE, // Cure Poison and Cure Disease on one party member.
+    SLOW_NEARBY, // Earth Slow on actors in view within MassSpellDepth.
+    DAMAGE_TARGET, // Light Bolt projectile damage on one actor.
+    PARTY_DEFENSE, // Stone Skin armor class bonus on the party.
+    PARTY_ATTACK, // Bless attack and ranged attack bonus on the party.
+    REGENERATE_ALLY, // Body Regeneration on one party member.
+    DAMAGE_AND_FEAR, // Spirit Lash damage and Mass Fear's afraid buff on one actor.
+};
+
+/**
+ * Campaign behavior of one redefined spell slot.
+ */
+struct CampaignSpellRules {
+    SpellId spell = SPELL_NONE; // MM7 spell slot redefined by the campaign.
+    CampaignSpellEffect effect = CampaignSpellEffect::NONE;
+    CampaignSpellTarget target = CampaignSpellTarget::NONE;
+    SpellId reusedSpell = SPELL_NONE; // MM7 spell whose effect, visuals and damage are reused.
+};
+
+/**
  * Profile of the 1567 campaign.
  *
  * The engine calls this wherever game behavior differs between MM7 and the campaign. The default implementation
@@ -110,6 +144,19 @@ class CampaignRules {
      * @return                          Rules of the campaign class, or null for an MM7 class or when disabled.
      */
     virtual const CampaignClassRules *classRules(Class classType) const = 0;
+
+    /**
+     * @param spell                     Regular spell id.
+     * @return                          Campaign behavior of a redefined spell, or nullopt for an MM7 spell.
+     */
+    virtual std::optional<CampaignSpellRules> spellRules(SpellId spell) const = 0;
+
+    /**
+     * @param school                    Magic school.
+     * @return                          Spells shown on the campaign spellbook page in display order, or an empty span
+     *                                  for MM7 pages.
+     */
+    virtual std::span<const SpellId> spellbookSpells(MagicSchool school) const = 0;
 
     /**
      * Updates the campaign stealth state from the party and its movement since the previous call. The engine calls

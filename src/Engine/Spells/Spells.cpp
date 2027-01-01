@@ -5,6 +5,7 @@
 #include <map>
 #include <string>
 
+#include "Engine/ModHooks/CampaignRules.h"
 #include "Engine/Party.h"
 #include "Engine/Graphics/Indoor.h"
 #include "Engine/Random/Random.h"
@@ -511,6 +512,20 @@ void SpellStats::Initialize(const Blob &spells) {
         pSpellDatas[spell].flags &= ~SPELL_SHIFT_CLICK_CASTABLE;
     }
 
+    for (SpellId spell : allRegularSpells()) {
+        std::optional<CampaignSpellRules> rules = campaignRules().spellRules(spell);
+        if (!rules)
+            continue;
+        if (rules->effect == CampaignSpellEffect::DAMAGE_TARGET ||
+            rules->effect == CampaignSpellEffect::DAMAGE_AND_FEAR) {
+            pInfos[spell].damageType = pInfos[rules->reusedSpell].damageType;
+        }
+        if (rules->target == CampaignSpellTarget::ACTOR)
+            pSpellDatas[spell].flags |= SPELL_SHIFT_CLICK_CASTABLE;
+        else
+            pSpellDatas[spell].flags &= ~SPELL_SHIFT_CLICK_CASTABLE;
+    }
+
     // Vanilla bug fix: Control Undead is a Dark Magic spell, but its description in spells.txt
     // states the duration scales with "Mind Magic". See issue #1698. The replacement is a no-op
     // for localizations that don't contain the English wording.
@@ -786,6 +801,12 @@ bool IsSpellQuickCastableOnShiftClick(SpellId uSpellID) {
 }
 
 int CalcSpellDamage(SpellId uSpellID, int spellLevel, Mastery skillMastery, int currentHp) {
+    if (std::optional<CampaignSpellRules> rules = campaignRules().spellRules(uSpellID);
+        rules && (rules->effect == CampaignSpellEffect::DAMAGE_TARGET ||
+                  rules->effect == CampaignSpellEffect::DAMAGE_AND_FEAR)) {
+        return CalcSpellDamage(rules->reusedSpell, spellLevel, skillMastery, currentHp);
+    }
+
     int result;
     unsigned int diceSides;
 

@@ -143,6 +143,14 @@ const CampaignClassRules *Campaign1567Rules::classRules(Class classType) const {
     return nullptr;
 }
 
+std::optional<CampaignSpellRules> Campaign1567Rules::spellRules(SpellId spell) const {
+    return _spells.rulesFor(spell);
+}
+
+std::span<const SpellId> Campaign1567Rules::spellbookSpells(MagicSchool school) const {
+    return _spells.bookSpells(school);
+}
+
 void Campaign1567Rules::updateStealth(std::span<const CampaignStealthMember> party, Vec3f partyPos, float dtSeconds,
                                       float walkSpeed) const {
     _stealth.update(party, partyPos, dtSeconds, walkSpeed);
