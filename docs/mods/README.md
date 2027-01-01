@@ -2,6 +2,8 @@
 
 Documentation for the mod foundation of the OpenEnroth fork at `vallewillian-source/OpenEnroth`.
 
+1567 is the only target game of this fork. Owner delivery and testing use the Castelo and/or the island as appropriate for the change. No fork document or instruction requires running the original MM7, its campaign, its interface or its saves. No new work adds a compatibility path that exists only for the original game.
+
 ## Current state
 
 - All mod code lives in `src/Mods/`. The engine only knows the small interfaces in `src/Engine/ModHooks/`.
@@ -10,7 +12,7 @@ Documentation for the mod foundation of the OpenEnroth fork at `vallewillian-sou
 - `Models` in `src/Mods/Models/` draws static 3D models from `models/` on outdoor maps, listed by a package `models.json`.
 - The example package is `docs/mods/examples/example-texture/`. It replaces `hhm3ch` with generated art.
 - With every module disabled, which is the default, the `mods` folder is not read and no hook is installed.
-- Only MM7 data has been checked. MM6 and MM8 are not verified.
+- Only 1567 data has been checked. MM6 and MM8 are not targets of this fork. MM7 assets in `~/Games/MM7` stay a read-only archive for new assets and animations. Formats, tools and resources that 1567 still uses stay in place.
 
 ## Documentation
 

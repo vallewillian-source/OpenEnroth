@@ -76,10 +76,10 @@ Step 5 reads the original first on purpose. It preserves the current behavior fo
 
 ## Isolation
 
-- **Traces:** `EngineTraceStateAccessor::shouldSkip()` in `src/Engine/Components/Trace/EngineTraceStateAccessor.cpp` skips sections named `mods`. Recorded traces only store options that differ from defaults, and playback throws when a section in the recorded patch does not exist. Skipping `[mods]` keeps mod options out of traces and prevents playback from resetting them. Traces remain compatible in both directions.
-- **Saves and snapshots:** The save format is untouched. No mod data is written, so a save made with mods opens without mods.
+- **Traces:** `EngineTraceStateAccessor::shouldSkip()` in `src/Engine/Components/Trace/EngineTraceStateAccessor.cpp` skips sections named `mods`. Recorded traces only store options that differ from defaults, and playback throws when a section in the recorded patch does not exist. Skipping `[mods]` keeps mod options out of traces and prevents playback from resetting them.
+- **Saves and snapshots:** Mod packages write no save data. The 1567 campaign save entries are described under CampaignRules in [hooks.md](hooks.md).
 - **Existing game tests:** They use in-memory user data and wipe it between tests, so a mod installed on the machine is invisible to them. The `ModTest` suite starts the real `GameStarter` with a temporary user folder and a package.
 - **File system during trace playback:** Playback swaps the global `ufs` for an in-memory file system. Package discovery receives a `const FileSystem *` and never reads the global `ufs`.
 - **Configuration:** `[mods]` is registered by `ModSystem` through `ModConfig`, without editing `GameConfig.h`. Each module option defaults to false, and a module that is off is not loaded or hooked. An upstream binary ignores the unknown section when reading `openenroth.ini` but removes it when saving the file on exit.
 - **Invalid model files:** A missing or invalid `models.json`, `.glb` or embedded PNG logs a warning and the affected model is skipped. The game keeps running and the frame is the same as without the model.
-- **Game data:** Only MM7 data was verified. MM6 and MM8 are not checked.
+- **Game data:** Only 1567 data was verified. MM6 and MM8 are not targets of this fork. The MM7 archive in `~/Games/MM7` stays a read-only source for new assets and animations.
