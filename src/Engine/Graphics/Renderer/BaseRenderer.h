@@ -23,7 +23,8 @@ class BaseRenderer : public Renderer {
 
     virtual void TransformBillboards() override;
     virtual bool AddBillboardIfVisible(Ptr<GraphicsImage> sprite, int palette, const Vec3f& pos, const Vec2f& scale, BillboardFlags flags, Pid id, int sector = 0) override;
-    virtual bool AddSceneryBillboard(Ptr<GraphicsImage> sprite, int palette, const Vec3f &pos, const Vec2f &scale, BillboardFlags flags) override;
+    virtual bool AddSceneryBillboard(Ptr<GraphicsImage> sprite, int palette, const Vec3f &pos, const Vec2f &scale,
+                                     BillboardFlags flags, Ptr<GraphicsImage> texture, const Rectf &textureRect) override;
 
     virtual void MakeParticleBillboardAndPush(const Particle& p) override;
 
@@ -40,7 +41,7 @@ class BaseRenderer : public Renderer {
  protected:
     RenderBillboardD3D *nextBillboard();
     void SortBillboards();
-    void TransformBillboard(const RenderBillboard *pBillboard, int parent);
+    RenderBillboardD3D *TransformBillboard(const RenderBillboard *pBillboard, int parent);
 
  protected:
     Sizei outputRender = {0, 0};

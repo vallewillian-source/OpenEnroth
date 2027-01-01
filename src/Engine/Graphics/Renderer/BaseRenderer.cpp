@@ -34,9 +34,11 @@ RenderBillboardD3D *BaseRenderer::nextBillboard() {
         return nullptr;
 
     int index = numBillboardsD3D++;
-    pSortedBillboardRenderListD3D[index] = &pBillboardRenderListD3D[index];
+    RenderBillboardD3D *billboard = &pBillboardRenderListD3D[index];
+    billboard->textureRect = Rectf(0.0f, 0.0f, 1.0f, 1.0f);
+    pSortedBillboardRenderListD3D[index] = billboard;
 
-    return &pBillboardRenderListD3D[index];
+    return billboard;
 }
 
 void BaseRenderer::SortBillboards() {
@@ -67,13 +69,13 @@ Color BlendColors(Color a1, Color a2) {
     return Color(red, green, blue, alpha);
 }
 
-void BaseRenderer::TransformBillboard(const RenderBillboard *pBillboard, int parent) {
+RenderBillboardD3D *BaseRenderer::TransformBillboard(const RenderBillboard *pBillboard, int parent) {
     GraphicsImage *sprite = pBillboard->sprite;
     assert(sprite);
 
     RenderBillboardD3D *billboard = nextBillboard();
     if (!billboard)
-        return;
+        return nullptr;
 
     float scr_proj_x = pBillboard->screenspace_projection_factor.x;
     float scr_proj_y = pBillboard->screenspace_projection_factor.y;
@@ -147,6 +149,8 @@ void BaseRenderer::TransformBillboard(const RenderBillboard *pBillboard, int par
     billboard->view_space_L2 = pBillboard->view_space_L2;
     billboard->sParentBillboardID = parent;
     billboard->paletteId = pBillboard->uPaletteId;
+
+    return billboard;
 }
 
 bool BaseRenderer::AddBillboardIfVisible(Ptr<GraphicsImage> sprite, int palette, const Vec3f& pos, const Vec2f& scale, BillboardFlags flags, Pid id, int sector) {
@@ -167,7 +171,8 @@ bool BaseRenderer::AddBillboardIfVisible(Ptr<GraphicsImage> sprite, int palette,
     return true;
 }
 
-bool BaseRenderer::AddSceneryBillboard(Ptr<GraphicsImage> sprite, int palette, const Vec3f &pos, const Vec2f &scale, BillboardFlags flags) {
+bool BaseRenderer::AddSceneryBillboard(Ptr<GraphicsImage> sprite, int palette, const Vec3f &pos, const Vec2f &scale,
+                                       BillboardFlags flags, Ptr<GraphicsImage> texture, const Rectf &textureRect) {
     assert(sprite != nullptr);
 
     if (numBillboardsD3D >= MAX_BILLBOARDS_D3D)
@@ -179,7 +184,14 @@ bool BaseRenderer::AddSceneryBillboard(Ptr<GraphicsImage> sprite, int palette, c
 
     billboard->uPaletteId = palette;
     billboard->flags = flags;
-    TransformBillboard(&billboard.value(), -1);
+    RenderBillboardD3D *added = TransformBillboard(&billboard.value(), -1);
+    if (!added)
+        return false;
+
+    if (texture) {
+        added->texture = texture;
+        added->textureRect = textureRect;
+    }
     return true;
 }
 

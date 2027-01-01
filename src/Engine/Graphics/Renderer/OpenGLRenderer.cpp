@@ -1872,11 +1872,16 @@ void OpenGLRenderer::DoRenderBillboards_D3D() {
 
         float thisblend = static_cast<float>(billboard->opacity);
 
+        const Rectf textureRect = billboard->textureRect;
+        auto texcoord = [&textureRect](const Vec2f &point) {
+            return Vec2f(textureRect.x + std::clamp(point.x, 0.01f, 0.99f) * textureRect.w,
+                         textureRect.y + std::clamp(point.y, 0.01f, 0.99f) * textureRect.h);
+        };
+
         // Triangle 1: vertices 0, 1, 2
         BillboardVertex &v0 = _billboardVertices.emplace_back();
         v0.pos = Vec3f(billboard->pQuads[0].pos.x, billboard->pQuads[0].pos.y, thisdepth);
-        v0.texuv = Vec2f(std::clamp(billboard->pQuads[0].texcoord.x, 0.01f, 0.99f),
-                         std::clamp(billboard->pQuads[0].texcoord.y, 0.01f, 0.99f));
+        v0.texuv = texcoord(billboard->pQuads[0].texcoord);
         v0.color = billboard->pQuads[0].diffuse.toColorf();
         v0.screenspace = billboard->view_space_L2;
         v0.texid = gltexid;
@@ -1885,8 +1890,7 @@ void OpenGLRenderer::DoRenderBillboards_D3D() {
 
         BillboardVertex &v1 = _billboardVertices.emplace_back();
         v1.pos = Vec3f(billboard->pQuads[1].pos.x, billboard->pQuads[1].pos.y, thisdepth);
-        v1.texuv = Vec2f(std::clamp(billboard->pQuads[1].texcoord.x, 0.01f, 0.99f),
-                         std::clamp(billboard->pQuads[1].texcoord.y, 0.01f, 0.99f));
+        v1.texuv = texcoord(billboard->pQuads[1].texcoord);
         v1.color = billboard->pQuads[1].diffuse.toColorf();
         v1.screenspace = billboard->view_space_L2;
         v1.texid = gltexid;
@@ -1895,8 +1899,7 @@ void OpenGLRenderer::DoRenderBillboards_D3D() {
 
         BillboardVertex &v2 = _billboardVertices.emplace_back();
         v2.pos = Vec3f(billboard->pQuads[2].pos.x, billboard->pQuads[2].pos.y, thisdepth);
-        v2.texuv = Vec2f(std::clamp(billboard->pQuads[2].texcoord.x, 0.01f, 0.99f),
-                         std::clamp(billboard->pQuads[2].texcoord.y, 0.01f, 0.99f));
+        v2.texuv = texcoord(billboard->pQuads[2].texcoord);
         v2.color = billboard->pQuads[2].diffuse.toColorf();
         v2.screenspace = billboard->view_space_L2;
         v2.texid = gltexid;
@@ -1907,8 +1910,7 @@ void OpenGLRenderer::DoRenderBillboards_D3D() {
         if (billboard->pQuads[3].pos.x != 0.0f && billboard->pQuads[3].pos.y != 0.0f && billboard->pQuads[3].pos.z != 0.0f) {
             BillboardVertex &v3 = _billboardVertices.emplace_back();
             v3.pos = Vec3f(billboard->pQuads[0].pos.x, billboard->pQuads[0].pos.y, thisdepth);
-            v3.texuv = Vec2f(std::clamp(billboard->pQuads[0].texcoord.x, 0.01f, 0.99f),
-                             std::clamp(billboard->pQuads[0].texcoord.y, 0.01f, 0.99f));
+            v3.texuv = texcoord(billboard->pQuads[0].texcoord);
             v3.color = billboard->pQuads[0].diffuse.toColorf();
             v3.screenspace = billboard->view_space_L2;
             v3.texid = gltexid;
@@ -1917,8 +1919,7 @@ void OpenGLRenderer::DoRenderBillboards_D3D() {
 
             BillboardVertex &v4 = _billboardVertices.emplace_back();
             v4.pos = Vec3f(billboard->pQuads[2].pos.x, billboard->pQuads[2].pos.y, thisdepth);
-            v4.texuv = Vec2f(std::clamp(billboard->pQuads[2].texcoord.x, 0.01f, 0.99f),
-                             std::clamp(billboard->pQuads[2].texcoord.y, 0.01f, 0.99f));
+            v4.texuv = texcoord(billboard->pQuads[2].texcoord);
             v4.color = billboard->pQuads[2].diffuse.toColorf();
             v4.screenspace = billboard->view_space_L2;
             v4.texid = gltexid;
@@ -1927,8 +1928,7 @@ void OpenGLRenderer::DoRenderBillboards_D3D() {
 
             BillboardVertex &v5 = _billboardVertices.emplace_back();
             v5.pos = Vec3f(billboard->pQuads[3].pos.x, billboard->pQuads[3].pos.y, thisdepth);
-            v5.texuv = Vec2f(std::clamp(billboard->pQuads[3].texcoord.x, 0.01f, 0.99f),
-                             std::clamp(billboard->pQuads[3].texcoord.y, 0.01f, 0.99f));
+            v5.texuv = texcoord(billboard->pQuads[3].texcoord);
             v5.color = billboard->pQuads[3].diffuse.toColorf();
             v5.screenspace = billboard->view_space_L2;
             v5.texid = gltexid;
@@ -3606,6 +3606,8 @@ bool OpenGLRenderer::Reinitialize(bool firstInit) {
         // Added config option for this - may not always be required - #199 no longer replicates on windows??
         // TODO(pskelton): Needs testings on other platforms
         assets->releaseAllTextures();
+        if (pOutdoor)
+            pOutdoor->vegetation.releaseAtlasRenderId();
         ReleaseTerrain();
         ReleaseBSP();
     }

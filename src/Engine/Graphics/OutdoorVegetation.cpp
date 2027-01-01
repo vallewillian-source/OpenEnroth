@@ -38,6 +38,9 @@ static constexpr double regionSize = 16 * 512.0; // 16 x 16 terrain cells.
 static constexpr float baseSink = 16.0f; // Sinks the base so plants do not float on slopes.
 static constexpr float fadeFraction = 0.15f;
 static constexpr int maxVegetationBillboards = 3500;
+static constexpr int atlasMinWidth = 1024;
+static constexpr int atlasPadding = 4;
+static constexpr int atlasMaxSize = 4096;
 
 template <class T>
 static T readAt(const Blob &blob, size_t offset) {
@@ -72,6 +75,8 @@ static float horizontalDistance(const Vec3f &a, const Vec3f &b) {
     return std::sqrt(horizontalDistanceSquared(a, b));
 }
 
+OutdoorVegetation::~OutdoorVegetation() = default;
+
 void OutdoorVegetation::load(std::string_view mapFilename, const OutdoorTerrain &terrain) {
     clear();
 
@@ -100,7 +105,13 @@ void OutdoorVegetation::clear() {
     _species.clear();
     _regions.clear();
     _regionOrder.clear();
+    _atlas.reset();
     _limitReported = false;
+}
+
+void OutdoorVegetation::releaseAtlasRenderId() {
+    if (_atlas)
+        _atlas->releaseRenderId();
 }
 
 bool OutdoorVegetation::loadData(const Blob &blob, const OutdoorTerrain &terrain, std::string_view filename) {
@@ -238,6 +249,86 @@ bool OutdoorVegetation::loadData(const Blob &blob, const OutdoorTerrain &terrain
         begin = end;
     }
 
+    if (!_species.empty() && engine->config->graphics.VegetationAtlas.value())
+        buildAtlas(filename);
+
+    return true;
+}
+
+bool OutdoorVegetation::buildAtlas(std::string_view filename) {
+    auto fail = [&](std::string_view reason) {
+        MM_WARNING("Vegetation atlas for '{}' is disabled because {}, drawing each species separately", filename, reason);
+        return false;
+    };
+
+    for (const Species &species : _species) {
+        if (species.paletteId == 0)
+            return fail("a species uses palette 0");
+    }
+
+    struct AtlasImage {
+        size_t species = 0;
+        const RgbaImage *image = nullptr;
+        int x = 0;
+        int y = 0;
+    };
+
+    std::vector<AtlasImage> images;
+    images.reserve(_species.size());
+    for (size_t i = 0; i < _species.size(); i++)
+        images.push_back({i, &_species[i].sprite->rgba(), 0, 0});
+
+    std::stable_sort(images.begin(), images.end(), [](const AtlasImage &left, const AtlasImage &right) {
+        return left.image->height() > right.image->height();
+    });
+
+    int maxWidth = 0;
+    for (const AtlasImage &entry : images)
+        maxWidth = std::max(maxWidth, entry.image->width());
+    int atlasWidth = std::max(atlasMinWidth, maxWidth + 2 * atlasPadding);
+    if (atlasWidth > atlasMaxSize)
+        return fail(fmt::format("its width of {} pixels is above {}", atlasWidth, atlasMaxSize));
+
+    int cursorX = atlasPadding;
+    int cursorY = atlasPadding;
+    int rowHeight = 0;
+    for (AtlasImage &entry : images) {
+        int width = entry.image->width();
+        int height = entry.image->height();
+        if (cursorX + width + atlasPadding > atlasWidth) {
+            cursorY += rowHeight + atlasPadding;
+            cursorX = atlasPadding;
+            rowHeight = 0;
+        }
+        entry.x = cursorX;
+        entry.y = cursorY;
+        cursorX += width + atlasPadding;
+        rowHeight = std::max(rowHeight, height);
+    }
+    int atlasHeight = cursorY + rowHeight + atlasPadding;
+    if (atlasHeight > atlasMaxSize)
+        return fail(fmt::format("its height of {} pixels is above {}", atlasHeight, atlasMaxSize));
+
+    RgbaImage pixels = RgbaImage::solid(Color(0, 0, 0, 0), atlasWidth, atlasHeight);
+    for (const AtlasImage &entry : images) {
+        const RgbaImage &image = *entry.image;
+        for (int y = 0; y < image.height(); y++)
+            std::copy(image[y].begin(), image[y].end(), pixels[entry.y + y].begin() + entry.x);
+    }
+
+    try {
+        _atlas = GraphicsImage::Create(std::move(pixels));
+    } catch (const std::exception &e) {
+        return fail(e.what());
+    }
+
+    for (const AtlasImage &entry : images) {
+        _species[entry.species].textureRect = Rectf(static_cast<float>(entry.x) / atlasWidth,
+                                                    static_cast<float>(entry.y) / atlasHeight,
+                                                    static_cast<float>(entry.image->width()) / atlasWidth,
+                                                    static_cast<float>(entry.image->height()) / atlasHeight);
+    }
+
     return true;
 }
 
@@ -288,7 +379,8 @@ void OutdoorVegetation::draw() {
             BillboardFlags flags;
             if (plant.mirrored)
                 flags |= BILLBOARD_MIRRORED;
-            if (render->AddSceneryBillboard(species.sprite, species.paletteId, plant.pos, Vec2f(scale, scale), flags))
+            if (render->AddSceneryBillboard(species.sprite, species.paletteId, plant.pos, Vec2f(scale, scale), flags,
+                                            _atlas.get(), species.textureRect))
                 drawn++;
         }
     }
