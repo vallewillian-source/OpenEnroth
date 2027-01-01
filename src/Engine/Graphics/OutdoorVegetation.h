@@ -2,9 +2,11 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string_view>
 #include <vector>
 
+#include "Library/Geometry/Rect.h"
 #include "Library/Geometry/Vec.h"
 
 class Blob;
@@ -19,6 +21,8 @@ class OutdoorTerrain;
  */
 class OutdoorVegetation {
  public:
+    ~OutdoorVegetation();
+
     /**
      * Replaces the loaded vegetation with the contents of `data/<map>.veg`. A missing or invalid file leaves the
      * vegetation empty and logs a warning.
@@ -29,6 +33,11 @@ class OutdoorVegetation {
     void load(std::string_view mapFilename, const OutdoorTerrain &terrain);
 
     void clear();
+
+    /**
+     * Releases the GPU texture of the atlas. It is created again on the next draw.
+     */
+    void releaseAtlasRenderId();
 
     /**
      * Adds the visible plants within `graphics.vegetation_distance` to the billboards of the current frame, nearest
@@ -43,6 +52,7 @@ class OutdoorVegetation {
         float width = 0.0f;
         float height = 0.0f;
         int paletteId = 0;
+        Rectf textureRect = Rectf(0.0f, 0.0f, 1.0f, 1.0f);
     };
 
     struct Plant {
@@ -66,8 +76,18 @@ class OutdoorVegetation {
      */
     bool loadData(const Blob &blob, const OutdoorTerrain &terrain, std::string_view filename);
 
+    /**
+     * Packs the loaded species into one texture and stores their rects in it. Leaves the species rects at the full
+     * texture and logs a warning if the atlas cannot be built.
+     *
+     * @param filename                  File path shown in warnings.
+     * @return                          Whether the atlas was built.
+     */
+    bool buildAtlas(std::string_view filename);
+
     std::vector<Species> _species;
     std::vector<Region> _regions;
     std::vector<size_t> _regionOrder;
+    std::unique_ptr<GraphicsImage> _atlas;
     bool _limitReported = false;
 };

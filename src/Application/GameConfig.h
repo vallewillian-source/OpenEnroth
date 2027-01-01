@@ -445,6 +445,10 @@ class GameConfig : public Config {
                                     "Maximum horizontal distance in world units at which outdoor vegetation is drawn. "
                                     "Zero disables vegetation."};
 
+        Bool VegetationAtlas = {this, "vegetation_atlas", true,
+                                "Draw outdoor vegetation from one texture built when the map loads. "
+                                "False draws each species from its own texture."};
+
         Bool ColoredLights = {this, "colored_lights", true, "Enable colored lights."};
 
         Bool Fog = {this, "fog", true, "Enable fog effect. Used at far clip and in foggy weather."};

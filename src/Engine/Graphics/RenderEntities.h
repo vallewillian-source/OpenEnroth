@@ -6,6 +6,7 @@
 #include "Engine/Pid.h"
 
 #include "Library/Color/Color.h"
+#include "Library/Geometry/Rect.h"
 #include "Library/Geometry/Vec.h"
 
 #include "SpriteEnums.h"
@@ -58,6 +59,7 @@ struct RenderBillboardD3D {
     using enum OpacityType;
 
     GraphicsImage *texture = nullptr;
+    Rectf textureRect = Rectf(0.0f, 0.0f, 1.0f, 1.0f);
     unsigned int uNumVertices = 4;
     std::array<RenderVertexD3D3, 4> pQuads;
     OpacityType opacity = Transparent;
