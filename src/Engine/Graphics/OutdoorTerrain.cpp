@@ -8,16 +8,16 @@
 
 #include "Outdoor.h"
 #include "Engine/Data/TileEnumFunctions.h"
+#include "Engine/mm7_data.h"
+
+int outdoorGridCenter = 64;
 
 OutdoorTerrain::OutdoorTerrain() {
-    // Map is 127x127 squares.
-    _heightMap = Image<uint8_t>::solid(0, 128, 128);
-    _tileMap = Image<int16_t>::solid(0, 127, 127);
-    _originalTileMap = Image<int16_t>::solid(0, 127, 127);
-    _normalMap = Image<std::array<Vec3f, 2>>::solid({Vec3f(0, 0, 1), Vec3f(0, 0, 1)}, 127, 127);
+    reset(127);
 }
 
 void OutdoorTerrain::createDebugTerrain() {
+    reset(127);
     int tileId = pTileTable->tileId(TILESET_GRASS, TILE_VARIANT_BASE1);
 
     _heightMap.fill(0);
@@ -32,6 +32,8 @@ void OutdoorTerrain::createDebugTerrain() {
 
 void OutdoorTerrain::changeSeason(int month) {
     assert(month >= 0 && month <= 11);
+    if (isLargeMap())
+        return; // Large maps carry baked tiles that don't change with the season.
     std::ranges::transform(_originalTileMap.pixels(), _tileMap.pixels().begin(), [&] (int tileId) {
         const TileData &tileData = pTileTable->tile(tileId);
         Tileset tileset = tilesetForSeason(tileData.tileset, month);
@@ -41,6 +43,29 @@ void OutdoorTerrain::changeSeason(int month) {
 
     // The call below is needed b/c in winter some snow->dirt->grass transitions turn into just snow.
     recalculateTransitions(&_tileMap);
+}
+
+void OutdoorTerrain::reset(int cells) {
+    assert(cells >= 2);
+    _cells = cells;
+    outdoorGridCenter = (cells + 1) / 2;
+    maxPartyAxisDistance = isLargeMap() ? static_cast<float>(outdoorGridCenter * 512 - 16) : 22528.0f;
+    _heightMap = Image<uint8_t>::solid(0, cells + 1, cells + 1);
+    _tileMap = Image<int16_t>::solid(0, cells, cells);
+    _originalTileMap = Image<int16_t>::solid(0, cells, cells);
+    _normalMap = Image<std::array<Vec3f, 2>>::solid({Vec3f(0, 0, 1), Vec3f(0, 0, 1)}, cells, cells);
+}
+
+void OutdoorTerrain::loadLarge(int cells, std::span<const uint8_t> heightMap, std::span<const uint16_t> tileMap) {
+    reset(cells);
+    assert(heightMap.size() == static_cast<size_t>(cells + 1) * (cells + 1));
+    assert(tileMap.size() == static_cast<size_t>(cells) * cells);
+    std::copy(heightMap.begin(), heightMap.end(), _heightMap.pixels().begin());
+    for (size_t i = 0; i < tileMap.size(); i++) {
+        _tileMap.pixels()[i] = static_cast<int16_t>(tileMap[i]);
+        _originalTileMap.pixels()[i] = static_cast<int16_t>(tileMap[i]);
+    }
+    recalculateNormals();
 }
 
 float OutdoorTerrain::heightByGrid(Pointi gridPos) const {

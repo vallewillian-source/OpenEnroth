@@ -43,6 +43,12 @@ struct OutdoorLocation {
     int UpdateDiscoveredArea(Vec2i gridPos);
     bool IsMapCellFullyRevealed(signed int a2, signed int a3);
     bool IsMapCellPartiallyRevealed(signed int a2, signed int a3);
+
+    /**
+     * @param worldPos                  World coordinates.
+     * @return                          Cell in the 88 x 88 map reveal grid that contains worldPos, without clamping.
+     */
+    Pointi revealCellByWorldPos(const Vec3f &worldPos) const;
     bool PrepareDecorations();
     bool InitializeActors(MapId a1);
     double GetFogDensityByTime();
@@ -101,6 +107,8 @@ struct OutdoorLocation {
                                           // end it's 11 * 8 bits = 88 values
     std::array<std::array<uint8_t, 11>, 88> uPartiallyRevealedCellOnMap;
     int max_terrain_dimming_level = 0;
+    Vec3f largeMapStartPos; // New game and respawn position of a large map.
+    int largeMapStartYaw = 0;
     Vec3f vSunlight;
     float fFogDensity = 0;
     int uLastSunlightUpdateMinute = 0;

@@ -11,6 +11,8 @@
 
 char _4D864C_force_sw_render_rules;
 
+float maxPartyAxisDistance = 22528.0f;
+
 float flt_4D84E8 = 0.0f;
 
 unsigned int uGammaPos = 0;

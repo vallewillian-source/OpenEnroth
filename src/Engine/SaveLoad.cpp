@@ -21,6 +21,7 @@
 #include "Engine/TurnEngine/TurnEngine.h"
 
 #include "Engine/Graphics/Outdoor.h"
+#include "Engine/Graphics/OutdoorLargeMap.h"
 #include "Engine/Graphics/Indoor.h"
 #include "Engine/Graphics/Image.h"
 #include "Engine/Graphics/Renderer/Renderer.h"
@@ -276,6 +277,18 @@ void saveNewGame() {
 
     pParty->_viewPitch = 0;
     pParty->_viewYaw = 512;
+
+    // Large maps carry their own new game start point in the ODM header.
+    std::string odmName = pMapTable->pInfos[MAP_EMERALD_ISLAND].fileName;
+    if (pGames_LOD && pGames_LOD->exists(odmName)) {
+        Vec3f startPos;
+        int startYaw = 0;
+        if (readLargeOutdoorMapStart(lod::decodeMaybeCompressed(pGames_LOD->read(odmName)), &startPos, &startYaw)) {
+            pParty->pos = startPos;
+            pParty->uFallStartZ = startPos.z;
+            pParty->_viewYaw = startYaw;
+        }
+    }
 
     saveGame(true, true, fmt::format("saves/{}", autosaveFileName), localization->str(LSTR_AUTOSAVE));
 }
