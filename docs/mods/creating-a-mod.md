@@ -45,10 +45,10 @@ Add a module in `src/Mods/<Module>/` when a package with an existing module cann
 ## Required tests
 
 - Unit tests under `src/Mods/<Module>/Tests/` and `src/Mods/Tests/`, linked into `OpenEnroth_UnitTest`. Cover default config, manifest fields, package discovery and order, invalid files, conflict resolution and the disabled module path.
-- Game tests against real game data for anything a player can see. The `ModTest` suite under `test/Bin/ModTest/` starts the real `GameStarter` with a temporary user folder, a generated config and a package. Do not change the upstream `GameTests_*.cpp` files for mod behavior.
-- A mod test must show the visible effect, such as the swapped bitmap in the map face, and show that the rest is unchanged: other textures stay identical, color adjustment matches, recorded traces exclude `[mods]`, and existing traces replay with the same state and random numbers.
+- Game tests against 1567 data for anything a player can see. The `ModTest` suite under `test/Bin/ModTest/` starts the real `GameStarter` with a temporary user folder, a generated config and a package. Do not change the upstream `GameTests_*.cpp` files for mod behavior.
+- A mod test must show the visible effect, such as the swapped bitmap in the map face, and show that the rest is unchanged: other textures stay identical, color adjustment matches, and recorded traces exclude `[mods]`. Verify the effect in the Castelo or the island, as appropriate for the change.
 - A test that only reads a table does not prove the feature. Observe the same thing a player sees.
-- Only MM7 data was checked. Say so when a test or document talks about game data.
+- Only 1567 data was checked. Say so when a test or document talks about game data. Do not require the original MM7 campaign, its saves or its interface as proof of a 1567 change.
 
 ## Who runs tests
 

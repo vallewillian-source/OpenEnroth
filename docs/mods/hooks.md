@@ -60,6 +60,8 @@ Contract:
 
 Contract:
 
+1567 is the sole target of this fork. The MM7 fallback cases below describe the current interface only. They do not require keeping the original MM7 campaign playable and they do not require testing it. New work must not add compatibility paths that exist only for the original game. Owner verification uses the Castelo and the island as appropriate for the change.
+
 - `campaignRules()` returns the installed profile, or the MM7 defaults when the campaign is off. The engine calls it without checking for null, so disabled behavior stays in one place.
 - `partySize()` is 4 for MM7 and 5 for the campaign. `PartyMembers` reads it when the party is constructed, so the size is fixed before `new Party()` and every other party limit uses the container `size()`.
 - `extraFaces()` is empty for MM7. The campaign returns faces 25 to 29, each with the class and sex of its paired character.

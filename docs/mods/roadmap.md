@@ -2,7 +2,7 @@
 
 This page records the technical path for the next mods and the engine traps already found in the code. It covers what the current foundation does not do yet.
 
-The current delivery replaces world bitmaps with images of the same size and draws static 3D models on outdoor maps. Everything below is future work. Only MM7 data was checked.
+The current delivery replaces world bitmaps with images of the same size and draws static 3D models on outdoor maps. Everything below is future work. Only 1567 data was checked.
 
 ## Next hooks
 
