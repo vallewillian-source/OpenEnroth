@@ -3,11 +3,14 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 #include "Engine/Objects/CharacterEnums.h"
 #include "Engine/Objects/ItemEnums.h"
 #include "Engine/Spells/SpellEnums.h"
+
+#include "Library/Geometry/Vec.h"
 
 // Item ids 160 to 164 reserve the campaign items in the item table.
 inline constexpr ItemId ITEM_CAMPAIGN_BOW = ITEM_160;
@@ -16,6 +19,9 @@ inline constexpr ItemId ITEM_CAMPAIGN_SWORD = ITEM_162;
 inline constexpr ItemId ITEM_CAMPAIGN_MATCHLOCK = ITEM_163;
 inline constexpr ItemId ITEM_CAMPAIGN_CUIRASS = ITEM_164;
 
+// Skill that the campaign uses for Furtividade.
+inline constexpr Skill SKILL_CAMPAIGN_STEALTH = SKILL_THIEVERY;
+
 /**
  * Campaign face added after the twenty MM7 faces.
  */
@@ -23,6 +29,15 @@ struct CampaignFaceRules {
     int face = 0; // Value of Character::uCurrentFace, from 25 to 29.
     Class classType = CLASS_KNIGHT; // Class paired with this face.
     Sex sex = SEX_MALE; // Sex used to pick a reused MM7 voice.
+};
+
+/**
+ * Party member data the campaign stealth rules use.
+ */
+struct CampaignStealthMember {
+    Class classType = CLASS_KNIGHT;
+    int skillLevel = 0; // Level of SKILL_CAMPAIGN_STEALTH.
+    bool canAct = false;
 };
 
 /**
@@ -142,6 +157,53 @@ class CampaignRules {
      *                                  for MM7 pages.
      */
     virtual std::span<const SpellId> spellbookSpells(MagicSchool school) const = 0;
+
+    /**
+     * Updates the campaign stealth state from the party and its movement since the previous call. The engine calls
+     * this before rebuilding the list of actors near the party.
+     *
+     * @param party                     Party members in party order.
+     * @param partyPos                  Party world position.
+     * @param dtSeconds                 Realtime seconds since the previous call.
+     * @param walkSpeed                 Party walking speed in units per realtime second.
+     */
+    virtual void updateStealth(std::span<const CampaignStealthMember> party, Vec3f partyPos, float dtSeconds,
+                               float walkSpeed) const = 0;
+
+    /**
+     * @param distance                  MM7 distance at which an enemy notices the party.
+     * @param alreadyNoticed            Whether the enemy has already noticed the party.
+     * @return                          Distance at which the enemy notices the party. Returns `distance` unchanged
+     *                                  when the campaign is off.
+     */
+    virtual double enemyNoticeDistance(double distance, bool alreadyNoticed) const = 0;
+
+    /**
+     * @param attacker                  Party character that attacked an enemy.
+     * @param targetAlreadyNoticed      Whether the enemy had already noticed the party before the attack.
+     * @return                          Whether the attack is a stealth attack, which only the campaign Mateira gets
+     *                                  against an enemy that had not noticed the party.
+     */
+    virtual bool isStealthAttack(const CampaignStealthMember &attacker, bool targetAlreadyNoticed) const = 0;
+
+    /**
+     * Boosts the damage of a stealth attack.
+     *
+     * @param damage                    Damage rolled for the strike.
+     * @return                          Damage to apply.
+     */
+    virtual int applyStealthAttackBonus(int damage) const = 0;
+
+    /**
+     * @return                          Message shown on the status bar after a stealth attack, or an empty string
+     *                                  when the campaign is off.
+     */
+    virtual std::string_view stealthAttackMessage() const = 0;
+
+    /**
+     * Breaks stealth for the configured duration after a party character attacks or is hit.
+     */
+    virtual void breakStealth() const = 0;
 };
 
 /**

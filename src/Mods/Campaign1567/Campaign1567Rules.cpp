@@ -93,7 +93,7 @@ static CampaignClassRules makeFugitiveAfricanRules() {
     return rules;
 }
 
-Campaign1567Rules::Campaign1567Rules() {
+Campaign1567Rules::Campaign1567Rules() : _stealth(this) {
     _faces = {{
         {25, CLASS_DRUID, SEX_MALE},
         {26, CLASS_RANGER, SEX_FEMALE},
@@ -149,4 +149,29 @@ std::optional<CampaignSpellRules> Campaign1567Rules::spellRules(SpellId spell) c
 
 std::span<const SpellId> Campaign1567Rules::spellbookSpells(MagicSchool school) const {
     return _spells.bookSpells(school);
+}
+
+void Campaign1567Rules::updateStealth(std::span<const CampaignStealthMember> party, Vec3f partyPos, float dtSeconds,
+                                      float walkSpeed) const {
+    _stealth.update(party, partyPos, dtSeconds, walkSpeed);
+}
+
+double Campaign1567Rules::enemyNoticeDistance(double distance, bool alreadyNoticed) const {
+    return _stealth.enemyNoticeDistance(distance, alreadyNoticed);
+}
+
+bool Campaign1567Rules::isStealthAttack(const CampaignStealthMember &attacker, bool targetAlreadyNoticed) const {
+    return _stealth.isStealthAttack(attacker, targetAlreadyNoticed);
+}
+
+int Campaign1567Rules::applyStealthAttackBonus(int damage) const {
+    return _stealth.applyStealthAttackBonus(damage);
+}
+
+std::string_view Campaign1567Rules::stealthAttackMessage() const {
+    return _stealth.stealthAttackMessage();
+}
+
+void Campaign1567Rules::breakStealth() const {
+    _stealth.breakStealth();
 }

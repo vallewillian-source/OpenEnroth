@@ -1446,6 +1446,8 @@ void Character::updateHealthCondition() {
 int Character::receiveDamage(signed int amount, DamageType dmg_type) {
     conditions.reset(CONDITION_SLEEP); // wake up if asleep
     signed int recieved_dmg = CalculateIncommingDamage(dmg_type, amount); // get damage
+    if (recieved_dmg)
+        campaignRules().breakStealth();
     // for no damage cheat - moved from elsewhere
     if (!engine->config->debug.NoDamage.value())
         health -= recieved_dmg; // reduce health
