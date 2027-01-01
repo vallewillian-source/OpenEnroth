@@ -1,5 +1,6 @@
 #include "GUI/GUIWindow.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <string>
 #include <sstream>
@@ -743,7 +744,26 @@ bool isHoldingMouseRightButton() {
     return holdingMouseRightButton;
 }
 
+static Mastery campaignSkillMastery(const CampaignClassRules *rules, Skill skill) {
+    if (!rules)
+        return MASTERY_NONE;
+    if (!rules->allowsMagic && skill >= SKILL_FIRE && skill <= SKILL_DARK)
+        return MASTERY_NONE;
+    if (!rules->allowsFirearms && skill == SKILL_BLASTER)
+        return MASTERY_NONE;
+    if (!rules->allowsArmor && (skill == SKILL_SHIELD || skill == SKILL_LEATHER || skill == SKILL_CHAIN || skill == SKILL_PLATE))
+        return MASTERY_NONE;
+    bool canLearn = std::ranges::find(rules->fixedSkills, skill) != rules->fixedSkills.end() ||
+                    std::ranges::find(rules->choiceSkills, skill) != rules->choiceSkills.end();
+    if (!canLearn)
+        return MASTERY_NONE;
+    bool isSpecialty = std::ranges::find(rules->specialtySkills, skill) != rules->specialtySkills.end();
+    return isSpecialty ? rules->specialtyMasteryCap : rules->otherMasteryCap;
+}
+
 Color GetSkillColor(Class uPlayerClass, Skill uPlayerSkillType, Mastery skill_mastery) {
+    if (const CampaignClassRules *rules = campaignRules().classRules(uPlayerClass))
+        return campaignSkillMastery(rules, uPlayerSkillType) >= skill_mastery ? ui_character_skillinfo_can_learn : ui_character_skillinfo_cant_learn;
     if (skillMaxMasteryPerClass[uPlayerClass][uPlayerSkillType] >= skill_mastery)
         return ui_character_skillinfo_can_learn;
     for (Class promotionClass : promotionsForClass(uPlayerClass))

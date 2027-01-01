@@ -1002,6 +1002,11 @@ bool PartyCreationUI_LoopInternal() {
 
         pParty->pCharacters[i].health = pParty->pCharacters[i].GetMaxHealth();
         pParty->pCharacters[i].mana = pParty->pCharacters[i].GetMaxMana();
+        if (campaignRules().classRules(pParty->pCharacters[i].classType)) {
+            for (InventoryEntry entry : pParty->pCharacters[i].inventory.entries())
+                entry->SetIdentified();
+            continue;
+        }
         for (Skill j : allSkills()) {
             if (!pParty->pCharacters[i].pActiveSkills[j]) continue;
 
