@@ -23,14 +23,19 @@ uniform int numPointLights;
 
 uniform sampler2DArray textureArray0;
 uniform sampler2DArray textureArray1;
+uniform sampler2DArray textureArray2;
 uniform FogParam fog;
 
 void main() {
     vec3 fragnorm = normalize(vsNorm);
     vec3 fragviewdir = normalize(CameraPos - vsPos);
 
-    // get normal texture at point
-    vec4 fragcol = texture(textureArray1, vec3(texuv.x,texuv.y,olayer));
+    // get normal texture at point, second tile unit is selected by bits 8..10 of vsAttrib
+    vec4 fragcol;
+    if (((vsAttrib >> 8) & 7) == 2)
+        fragcol = texture(textureArray2, vec3(texuv.x,texuv.y,olayer));
+    else
+        fragcol = texture(textureArray1, vec3(texuv.x,texuv.y,olayer));
 
     // replace texture with water if alpha or a water tile (bit 0x1 in attribs)
     if (fragcol.a == 0.0 || (vsAttrib & 0x1) > 0)

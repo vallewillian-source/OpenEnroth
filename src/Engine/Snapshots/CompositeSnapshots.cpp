@@ -552,6 +552,8 @@ static int mapToGlobalTileId(const std::array<int, 4> &baseIds, int localTileId)
 }
 
 void reconstruct(const OutdoorLocation_MM7 &src, OutdoorTerrain *dst) {
+    dst->reset(127);
+
     std::array<int, 4> baseTileIds;
     for (int i = 0; i < 4; i++) {
         reconstruct(src.tileTypes[i].tileset, &dst->_tilesets[i]);

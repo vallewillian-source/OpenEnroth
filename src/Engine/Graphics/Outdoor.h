@@ -101,6 +101,8 @@ struct OutdoorLocation {
                                           // end it's 11 * 8 bits = 88 values
     std::array<std::array<uint8_t, 11>, 88> uPartiallyRevealedCellOnMap;
     int max_terrain_dimming_level = 0;
+    Vec3f largeMapStartPos; // New game and respawn position of a large map.
+    int largeMapStartYaw = 0;
     Vec3f vSunlight;
     float fFogDensity = 0;
     int uLastSunlightUpdateMinute = 0;
