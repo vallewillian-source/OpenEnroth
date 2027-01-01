@@ -33,9 +33,9 @@ GUIWindow_QuestBook::GUIWindow_QuestBook() {
     ui_book_button1_off = assets->getIcon("tab-an-6a");
     ui_book_button2_off = assets->getIcon("tab-an-7a");
 
-    pBtn_Book_1 = CreateButton("QuestBook_Previous", pViewport.topLeft() + Pointi(398, 1), ui_book_button1_on->size(), BUTTON_TYPE_NORMAL, 0,
+    pBtn_Book_1 = CreateButton("QuestBook_Previous", pClassicPageRect.topLeft() + Pointi(398, 1), ui_book_button1_on->size(), BUTTON_TYPE_NORMAL, 0,
                                UIMSG_ClickBooksBtn, std::to_underlying(BOOK_PREV_PAGE), INPUT_ACTION_DIALOG_LEFT, localization->str(LSTR_SCROLL_UP), {ui_book_button1_on});
-    pBtn_Book_2 = CreateButton("QuestBook_Next", pViewport.topLeft() + Pointi(398, 38), ui_book_button2_on->size(), BUTTON_TYPE_NORMAL, 0,
+    pBtn_Book_2 = CreateButton("QuestBook_Next", pClassicPageRect.topLeft() + Pointi(398, 38), ui_book_button2_on->size(), BUTTON_TYPE_NORMAL, 0,
                                UIMSG_ClickBooksBtn, std::to_underlying(BOOK_NEXT_PAGE), INPUT_ACTION_DIALOG_RIGHT, localization->str(LSTR_SCROLL_DOWN), {ui_book_button2_on});
 
     for (auto i : pQuestTable.indices())
@@ -47,22 +47,22 @@ void GUIWindow_QuestBook::Update() {
     render->DrawQuad2D(ui_exit_cancel_button_background, {471, 445});
 
     int pTextHeight;
-    render->DrawQuad2D(ui_book_quests_background, pViewport.topLeft());
+    render->DrawQuad2D(ui_book_quests_background, pClassicPageRect.topLeft());
 
     if ((_bookButtonClicked && _bookButtonAction == BOOK_PREV_PAGE) || !_startingQuestIdx) {
-        render->DrawQuad2D(ui_book_button1_off, pViewport.topLeft() + Pointi(407, 2));
+        render->DrawQuad2D(ui_book_button1_off, pClassicPageRect.topLeft() + Pointi(407, 2));
     } else {
-        render->DrawQuad2D(ui_book_button1_on, pViewport.topLeft() + Pointi(398, 1));
+        render->DrawQuad2D(ui_book_button1_on, pClassicPageRect.topLeft() + Pointi(398, 1));
     }
 
     if ((_bookButtonClicked && _bookButtonAction == BOOK_NEXT_PAGE) || (_startingQuestIdx + _currentPageQuests) >= _activeQuestsIdx.size()) {
-        render->DrawQuad2D(ui_book_button2_off, pViewport.topLeft() + Pointi(407, 38));
+        render->DrawQuad2D(ui_book_button2_off, pClassicPageRect.topLeft() + Pointi(407, 38));
     } else {
-        render->DrawQuad2D(ui_book_button2_on, pViewport.topLeft() + Pointi(398, 38));
+        render->DrawQuad2D(ui_book_button2_on, pClassicPageRect.topLeft() + Pointi(398, 38));
     }
 
     // for title
-    DrawTitleText(assets->pFontBookTitle.get(), 0, 22, ui_book_quests_title_color, localization->str(LSTR_CURRENT_QUESTS), 3, pViewport);
+    DrawTitleText(assets->pFontBookTitle.get(), 0, 22, ui_book_quests_title_color, localization->str(LSTR_CURRENT_QUESTS), 3, pClassicPageRect);
 
     // for other text
     Recti questbook_window(48, 70, 360, 264);

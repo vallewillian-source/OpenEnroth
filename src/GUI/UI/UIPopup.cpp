@@ -1311,7 +1311,7 @@ void DrawSpellDescriptionPopup(SpellId spell_id) {
     frameRect.h += assets->pFontSmallnum->CalcTextHeight(str, frameRect.w, 0);
     if (frameRect.h < 150)
         frameRect.h = 150;
-    frameRect.w = pViewport.w;
+    frameRect.w = pClassicPageRect.w;
     GUIWindow::DrawMessageBox(frameRect, "");
     frameRect.w -= 12;
     frameRect.h -= 12;
@@ -1430,7 +1430,7 @@ void showSpellbookInfo(ItemId spellbook) {
     popup.h += assets->pFontSmallnum->CalcTextHeight(str, popup.w, 0);
     if (popup.h < 150)
         popup.h = 150;
-    popup.w = pViewport.w;
+    popup.w = pClassicPageRect.w;
     GUIWindow::DrawMessageBox(popup, "");
     popup.w -= 12;
     popup.h -= 12;
@@ -1779,11 +1779,11 @@ void UI_OnMouseRightClick(Pointi mousePos) {
         case SCREEN_GAME: {
             if (GetCurrentMenuID() > MENU_MAIN) break;
 
-            if ((signed int)pY > pViewport.y + pViewport.h - 1) {
+            if ((signed int)pY > pClassicPageRect.y + pClassicPageRect.h - 1) {
                 int characterIndex = pX / 118;
                 if (characterIndex < 4) // portaits zone
                     GameUI_CharacterQuickRecord_Draw(Recti(38, 60, 400, 200), characterIndex);
-            } else if ((int)pX > pViewport.x + pViewport.w - 1) {
+            } else if ((int)pX > pClassicPageRect.x + pClassicPageRect.w - 1) {
                 if (pY >= 130) {
                     if (pX >= 476 && pX <= 636 && pY >= 240 && pY <= 300) { // buff_tooltip zone
                         drawBuffPopupWindow();
@@ -1822,7 +1822,7 @@ void UI_OnMouseRightClick(Pointi mousePos) {
             break;
         }
         case SCREEN_BOOKS: {
-            if (pGUIWindow_CurrentMenu->eWindowType != WINDOW_MAPS_BOOK || !pViewport.contains(mousePos))
+            if (pGUIWindow_CurrentMenu->eWindowType != WINDOW_MAPS_BOOK || !pClassicPageRect.contains(mousePos))
                 break;
 
             auto hint = GetMapBookHintText(mousePos.x, mousePos.y);

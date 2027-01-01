@@ -9,6 +9,7 @@
 #include "Engine/Party.h"
 
 Recti pViewport;
+const Recti pClassicPageRect(8, 8, 461, 345);
 std::unique_ptr<ViewingParams> viewparams;
 
 //----- (00443219) --------------------------------------------------------
