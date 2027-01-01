@@ -228,6 +228,7 @@ void Engine::Draw() {
 
 void Engine::DrawGUI() {
     render->ResetUIClipRect();
+    pParty->updateDelayedReaction();
 
     bool fullscreenGameplay = render->isFullscreenHud() && current_screen_type == SCREEN_GAME;
 

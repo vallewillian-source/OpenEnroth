@@ -1151,8 +1151,6 @@ void GameUI_DrawPortraits() {
 
     std::shared_ptr<GraphicsImage> pPortrait;
 
-    pParty->updateDelayedReaction();
-
     for (int i = 0; i < pParty->pCharacters.size(); ++i) {
         Character *pPlayer = &pParty->pCharacters[i];
         if (pPlayer->IsEradicated()) {

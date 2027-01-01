@@ -93,14 +93,28 @@ std::array<stat_coord, 26> stat_string_coord = // 4E2940
 std::array<int16_t, 4> RightClickPortraitXmin = {{20, 131, 242, 357}};
 std::array<int16_t, 4> RightClickPortraitXmax = {{83, 198, 312, 423}};
 
+static bool portraitContainsPoint(Pointi mousePos, int characterIndex) {
+    if (pParty->pCharacters.size() > 4) {
+        static constexpr std::array<int, 5> characterButtonX5 = {{15, 107, 199, 291, 383}};
+        if (characterIndex < 0 || characterIndex >= static_cast<int>(characterButtonX5.size()))
+            return false;
+        int x = characterButtonX5[characterIndex];
+        return mousePos.x >= x - 2 && mousePos.x < x + 65 && mousePos.y >= 380 && mousePos.y < 470;
+    }
+    if (characterIndex < 0 || characterIndex >= static_cast<int>(RightClickPortraitXmin.size()))
+        return false;
+    return mousePos.x > RightClickPortraitXmin[characterIndex] && mousePos.x < RightClickPortraitXmax[characterIndex] &&
+           mousePos.y > 375 && mousePos.y < 466;
+}
+
 bool tryUseItemOnPortrait(Pointi mousePos) {
     if (pParty->pPickedItem.itemId == ITEM_NULL)
         return false;
     if (render->isFullscreenHud() && current_screen_type == SCREEN_GAME)
         return false;
-    for (int i = 0; i < pParty->pCharacters.size(); ++i) {
-        if (mousePos.x > RightClickPortraitXmin[i] && mousePos.x < RightClickPortraitXmax[i] &&
-            mousePos.y > 375 && mousePos.y < 466) {
+    int count = std::min<int>(pParty->pCharacters.size(), PartyMembers::CAPACITY);
+    for (int i = 0; i < count; ++i) {
+        if (portraitContainsPoint(mousePos, i)) {
             useHeldItem(i);
             return true;
         }
