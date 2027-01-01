@@ -82,6 +82,26 @@ Contract:
 
 `shouldSkip()` returns true for sections named `mods`. Recording skips the section and playback does not reset it. Recorded traces only store options outside their defaults, and playback expects the sections in the patch to exist, so a mod option in a trace would break upstream playback. All mod options stay in `[mods]` or in another section skipped here.
 
+## HudSkinSource: HUD panel frames
+
+| Item | Value |
+|---|---|
+| Interface | `src/Engine/ModHooks/HudSkinSource.h`, `HudSkinSource::loadPiece()` and `hudPieceTable` |
+| Engine call site | `HudSkin` in `src/GUI/Hud/HudSkin.cpp`, used by `HudPainter` in `src/GUI/Hud/HudPainter.cpp` and by the panels |
+| Owner | Engine HUD |
+| Implementation | `HudSkinPackages` in `src/Mods/HudSkin/HudSkinPackages.cpp`, created by `ModSystem` |
+| Installed by | Exposed by `ModSystem::hudSkinSource()`. The panels layer and frame loop wiring land in T04. |
+| Config | `[mods] hud_skin` in `src/Mods/ModConfig.h`, false by default |
+| Tests | None yet. |
+
+Contract:
+
+- `hudPieceTable` is the fixed contract of the 41 panel frames: file name inside `hud/`, exact PNG size and nine-slice margin. Only `ui_comp_painel.png` and `ui_bib_painel.png` are nine-slice pieces, with a 40 px margin, so callers must not draw them smaller than 80 px on a side.
+- `loadPiece(piece)` returns an 8-bit RGBA PNG with straight alpha at the exact contract size, or an empty image.
+- A missing, unreadable, wrong-format or wrong-size frame logs one warning per piece and returns an empty image. `HudPainter` draws a plain shape with the art direction palette and the game keeps running.
+- `hud_skin` on reads the listed packages even when `asset_packs`, `static_models` and `campaign_1567` are off. The HUD never asks for the campaign profile.
+- With `hud_skin` off, `ModSystem::hudSkinSource()` is null and `hud` folders are not read.
+
 ## Adding a hook
 
 1. Define the narrowest interface that covers the engine call site in `src/Engine/ModHooks/`.

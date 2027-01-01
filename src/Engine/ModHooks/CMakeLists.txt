@@ -6,6 +6,7 @@ set(ENGINE_MOD_HOOKS_SOURCES
 set(ENGINE_MOD_HOOKS_HEADERS
         BitmapOverride.h
         CampaignRules.h
+        HudSkinSource.h
         StaticModelSource.h)
 
 add_library(engine_mod_hooks STATIC ${ENGINE_MOD_HOOKS_SOURCES} ${ENGINE_MOD_HOOKS_HEADERS})

@@ -25,7 +25,7 @@ static bool isSupportedFolder(std::string_view name) {
     std::transform(lowered.begin(), lowered.end(), lowered.begin(), [](unsigned char c) {
         return static_cast<char>(std::tolower(c));
     });
-    return lowered == "bitmaps" || lowered == "models";
+    return lowered == "bitmaps" || lowered == "hud" || lowered == "models";
 }
 
 std::vector<std::string> parseModPackageList(std::string_view list) {
