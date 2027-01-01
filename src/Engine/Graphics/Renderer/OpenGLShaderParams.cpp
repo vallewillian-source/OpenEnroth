@@ -93,6 +93,7 @@ void TerrainUniforms::submit(const OpenGLShader &shader) const {
     glUniform1i(shader.uniformLocation("waterframe"), waterframe);
     glUniform1i(shader.uniformLocation("textureArray0"), textureArray0);
     glUniform1i(shader.uniformLocation("textureArray1"), textureArray1);
+    glUniform1i(shader.uniformLocation("textureArray2"), textureArray2);
     fog.submit(shader);
     submitSunLight(shader, sun);
     submitPointLights(shader, pointLights, numPointLights);

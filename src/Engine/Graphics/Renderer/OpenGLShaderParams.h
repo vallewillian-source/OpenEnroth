@@ -153,6 +153,7 @@ struct TerrainUniforms {
     int waterframe = 0;
     int textureArray0 = 0;
     int textureArray1 = 1;
+    int textureArray2 = 2;
 
     SunLightUniform sun;
     std::array<PointLightUniform, 20> pointLights;

@@ -3,6 +3,8 @@
 #include <memory>
 #include <string_view>
 
+#include "Engine/PartyMembers.h"
+
 #include "GUI/GUIWindow.h"
 
 void GameUI_LoadPlayerPortraitsAndVoices();
@@ -89,9 +91,15 @@ extern std::array<std::shared_ptr<GraphicsImage>, 5> game_ui_options_controls;
 
 extern std::shared_ptr<GraphicsImage> game_ui_evtnpc; // 50795C
 
-extern std::array<std::array<std::shared_ptr<GraphicsImage>, 56>, 4> game_ui_player_faces;
-extern std::shared_ptr<GraphicsImage> game_ui_player_face_eradicated;
-extern std::shared_ptr<GraphicsImage> game_ui_player_face_dead;
+extern std::array<std::array<std::shared_ptr<GraphicsImage>, 56>, PartyMembers::CAPACITY> game_ui_player_faces;
+extern std::array<std::shared_ptr<GraphicsImage>, PartyMembers::CAPACITY> game_ui_player_face_eradicated;
+extern std::array<std::shared_ptr<GraphicsImage>, PartyMembers::CAPACITY> game_ui_player_face_dead;
+
+extern std::array<int, 4> pHealthBarPos;
+extern std::array<int, 4> pManaBarPos;
+extern std::array<int, 5> pHealthBarPos5;
+extern std::array<int, 5> pManaBarPos5;
+extern const int pHealthManaBarYPos;
 
 extern std::shared_ptr<GraphicsImage> game_ui_player_selection_frame; // 50C98C
 extern std::shared_ptr<GraphicsImage> game_ui_player_alert_yellow;    // 5079C8

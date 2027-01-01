@@ -1321,6 +1321,10 @@ void Game::gameLoop() {
                     pParty->pos = Vec3f(-17331, 12547, 465); // respawn in harmondale
                     pParty->_viewYaw = 0;
                     mapid = MAP_HARMONDALE;
+                } else if (uCurrentlyLoadedLevelType == LEVEL_OUTDOOR && pOutdoor && pOutdoor->pTerrain.isLargeMap()) {
+                    pParty->pos = pOutdoor->largeMapStartPos; // respawn at the start of the large map
+                    pParty->_viewYaw = pOutdoor->largeMapStartYaw;
+                    mapid = MAP_EMERALD_ISLAND;
                 } else {
                     pParty->pos = Vec3f(12552, 1816, 193); // respawn on emerald isle
                     pParty->_viewYaw = 512;

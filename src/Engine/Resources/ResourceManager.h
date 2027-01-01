@@ -64,6 +64,12 @@ class ResourceManager {
     Sizei iconSize(std::string_view filename);
 
     /**
+     * @param filename                  Name of an image in `icons.lod`, case-insensitive.
+     * @return                          Whether the icon is present in `icons.lod`.
+     */
+    bool hasIcon(std::string_view filename) const;
+
+    /**
      * @param filename                  Name of an image in `bitmaps.lod`, case-insensitive.
      * @return                          The desaturated bitmap, or an empty image if there is no such bitmap.
      */

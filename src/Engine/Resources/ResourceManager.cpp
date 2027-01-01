@@ -148,6 +148,10 @@ RgbaImage ResourceManager::icon(std::string_view filename) {
     return makeRgbaImage(image.image, maskedPalette(image, mask));
 }
 
+bool ResourceManager::hasIcon(std::string_view filename) const {
+    return _iconsLodReader.exists(ascii::toLower(filename));
+}
+
 Sizei ResourceManager::iconSize(std::string_view filename) {
     std::string name = ascii::toLower(filename);
     if (!_iconsLodReader.exists(name)) {

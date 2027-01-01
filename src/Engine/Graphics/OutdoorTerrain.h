@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <span>
 
 #include "Library/Geometry/Point.h"
 #include "Library/Image/Image.h"
@@ -11,6 +12,11 @@ struct TileData;
 struct OutdoorLocation_MM7;
 
 /**
+ * Grid cell index that sits on the world origin. Shipped maps use 64, large maps use half of their grid.
+ */
+extern int outdoorGridCenter;
+
+/**
  * A note on grid coordinates. In grid coordinates Y-axis points south (down on the minimap), X-axis points east (right
  * on the minimap), `(0, 0)` is NW (top-left) corner of the map.
  *
@@ -19,7 +25,7 @@ struct OutdoorLocation_MM7;
  * @offset 0x0047F469, 0x0047F476
  */
 inline Vec2i gridToWorld(Pointi gridPos) {
-    return {(gridPos.x - 64) << 9, (64 - gridPos.y) << 9};
+    return {(gridPos.x - outdoorGridCenter) << 9, (outdoorGridCenter - gridPos.y) << 9};
 }
 
 /**
@@ -35,8 +41,8 @@ inline Pointi worldToGrid(const Vec3f &worldPos) {
     int worldY = static_cast<int>(std::floor(worldPos.y));
 
     // sar is in original exe, resulting -880 / 512 = -1 and -880 sar 9 = -2.
-    int gridX = (worldX >> 9) + 64;
-    int gridY = 63 - (worldY >> 9);
+    int gridX = (worldX >> 9) + outdoorGridCenter;
+    int gridY = outdoorGridCenter - 1 - (worldY >> 9);
     return Pointi(gridX, gridY);
 }
 
@@ -55,6 +61,53 @@ class OutdoorTerrain {
     void createDebugTerrain();
 
     void changeSeason(int month);
+
+    /**
+     * @param cells                     Number of terrain cells per side.
+     */
+    void reset(int cells);
+
+    /**
+     * Loads terrain whose tile ids were baked by the map generator, skipping season and transition recalculation.
+     *
+     * @param cells                     Number of terrain cells per side.
+     * @param heightMap                 (cells + 1) * (cells + 1) height values in 32-unit steps.
+     * @param tileMap                   cells * cells tile ids into the tile table.
+     */
+    void loadLarge(int cells, std::span<const uint8_t> heightMap, std::span<const uint16_t> tileMap);
+
+    /**
+     * @return                          Number of terrain cells per side.
+     */
+    [[nodiscard]] int cellCount() const {
+        return _cells;
+    }
+
+    /**
+     * @return                          Whether this is a large map, which keeps its own baked tiles and unlocks flight.
+     */
+    [[nodiscard]] bool isLargeMap() const {
+        return _cells > 127;
+    }
+
+    /**
+     * @return                          World half extent of the square covered by the location minimap image.
+     */
+    [[nodiscard]] int mapHalfExtent() const {
+        return outdoorGridCenter * 512;
+    }
+
+    /**
+     * @param worldPos                  World coordinates, only xy component is used.
+     * @param imageSize                 Size of the location minimap image.
+     * @return                          Position in minimap image pixels with (0, 0) at the top-left corner.
+     */
+    [[nodiscard]] Vec2f mapImagePosByWorldPos(const Vec3f &worldPos, Sizei imageSize) const {
+        double halfExtent = mapHalfExtent();
+        return Vec2f(
+            static_cast<float>((worldPos.x + halfExtent) / (2.0 * halfExtent) * imageSize.w),
+            static_cast<float>((halfExtent - worldPos.y) / (2.0 * halfExtent) * imageSize.h));
+    }
 
     /**
      * @param gridPos                   Grid coordinates.
@@ -142,6 +195,7 @@ class OutdoorTerrain {
     [[nodiscard]] TileGeometry tileGeometryByGrid(Pointi gridPos) const;
 
  private:
+    int _cells = 127; // Terrain cells per side, the height map has one more vertex per side.
     std::array<Tileset, 4> _tilesets; // Tileset ids used in this location, [3] is road tileset.
     Image<uint8_t> _heightMap; // Height map, to get actual height multiply by 32.
     Image<int16_t> _tileMap; // Tile id map, indices into the global tile table.

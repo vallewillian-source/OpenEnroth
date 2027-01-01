@@ -47,12 +47,25 @@ extern char _4E94D2_light_type;
 extern char _4E94D3_light_type;
 // TODO(captainurist): face ids index this table as bare ints, 20/21 are the Lich faces and 23/24 the zombie ones.
 // Give them an enum, then use it for uCurrentFace, uPrevFace and the voice ids that mirror them.
-extern std::array<const char *, 25> pPlayerPortraitsNames;
+extern std::array<const char *, 30> pPlayerPortraitsNames;
 
 extern std::array<std::array<unsigned char, 25>, 48> byte_4ECF08;
 extern IndexedArray<std::array<unsigned char, 3>, SPEECH_FIRST, SPEECH_LAST> speechVariants;
 extern IndexedArray<std::array<PortraitId, 5>, SPEECH_FIRST, SPEECH_LAST> portraitVariants;
 extern std::array<int16_t, 4> pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawing;
+extern std::array<int16_t, 5> pPlayerPortraitsXCoords_For_PlayerBuffAnimsDrawingParty5;
+
+/**
+ * @param characterIndex            0-based index of the character in the party.
+ * @return                          X coordinate of the character's portrait for the active party size.
+ */
+int16_t playerPortraitX(int characterIndex);
+
+/**
+ * @param face                      Value of Character::uCurrentFace.
+ * @return                          MM7 face whose art stands in for a campaign face that has none yet.
+ */
+int playerFaceArtFallback(int face);
 extern IndexedArray<int, SKILL_FIRST, SKILL_LAST> skills_max_level;
 extern IndexedArray<Duration, SKILL_FIRST, SKILL_LAST> base_recovery_times_per_weapon_type;
 extern std::array<IndexedArray<SkillAffinity, SKILL_FIRST, SKILL_LAST>, 9> pSkillAvailabilityPerClass;
@@ -112,7 +125,7 @@ constexpr float flt_debugrecmod3 = 2.133333333333333f;
 constexpr float meleeRange = 307.2f;
 
 // maximum +/- XY distance party can reach outdoors
-constexpr float maxPartyAxisDistance = 22528.0f;
+extern float maxPartyAxisDistance;
 
 extern int uPlayerCreationUI_SelectedCharacter;
 extern int uPlayerCreationUI_NameEditCharacter;

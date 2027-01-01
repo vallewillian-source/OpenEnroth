@@ -17,6 +17,7 @@ set(ENGINE_GRAPHICS_SOURCES
         LightsStack.cpp
         LocationFunctions.cpp
         Outdoor.cpp
+        OutdoorLargeMap.cpp
         Overlays.cpp
         ParticleEngine.cpp
         PortalFunctions.cpp
@@ -45,6 +46,7 @@ set(ENGINE_GRAPHICS_HEADERS
         LocationFunctions.h
         MapWeather.h
         Outdoor.h
+        OutdoorLargeMap.h
         Overlays.h
         ParticleEngine.h
         PortalFunctions.h

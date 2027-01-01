@@ -1,4 +1,5 @@
 #include "Engine/Graphics/Outdoor.h"
+#include "Engine/Graphics/OutdoorLargeMap.h"
 
 #include <cmath>
 #include <algorithm>
@@ -435,9 +436,14 @@ void OutdoorLocation::Load(std::string_view filename, int days_played, int respa
     std::string odm_filename = std::string(filename);
     odm_filename.replace(odm_filename.length() - 4, 4, ".odm");
 
+    Blob odmBlob = lod::decodeMaybeCompressed(pGames_LOD->read(odm_filename)); // read throws.
     OutdoorLocation_MM7 location;
-    deserialize(lod::decodeMaybeCompressed(pGames_LOD->read(odm_filename)), &location); // read throws.
-    reconstruct(location, this, tags::context<std::string_view>(odm_filename));
+    if (isLargeOutdoorMap(odmBlob)) {
+        reconstructLargeOutdoorMap(odmBlob, this);
+    } else {
+        deserialize(odmBlob, &location);
+        reconstruct(location, this, tags::context<std::string_view>(odm_filename));
+    }
 
     // ****************.ddm file*********************//
 
@@ -524,10 +530,12 @@ void OutdoorLocation::Load(std::string_view filename, int days_played, int respa
 
 //----- (0047EF60) --------------------------------------------------------
 int OutdoorLocation::UpdateDiscoveredArea(Vec2i gridPos) {
+    Vec2i topLeft = gridToWorld(gridPos);
+    Pointi center = revealCellByWorldPos(Vec3f(topLeft.x + 256.0f, topLeft.y - 256.0f, 0.0f));
     for (int i = -10; i < 10; i++) {
-        int currYpos = gridPos.y + i - 20;
+        int currYpos = center.y + i;
         for (int j = -10; j < 10; j++) {
-            int currXpos = gridPos.x + j - 20;
+            int currXpos = center.x + j;
             int distanceSquared = i * i + j * j;
             if (distanceSquared <= 100 && currYpos >= 0 && currYpos <= 87 && currXpos >= 0 && currXpos <= 87) {
                 unsigned char v13 = 1 << (7 - currXpos % 8);
@@ -556,6 +564,14 @@ bool OutdoorLocation::IsMapCellPartiallyRevealed(int x_pos, int y_pos) {
     } else {
         return (uPartiallyRevealedCellOnMap[y_pos][x_pos / 8] & (1 << (7 - (x_pos) % 8))) != 0;
     }
+}
+
+Pointi OutdoorLocation::revealCellByWorldPos(const Vec3f &worldPos) const {
+    // The 88 x 88 reveal grid covers the central 88 cells in shipped maps and the whole map in large maps.
+    double halfExtent = pTerrain.isLargeMap() ? pTerrain.mapHalfExtent() : 44.0 * 512.0;
+    int x = static_cast<int>(std::floor((worldPos.x + halfExtent) / (2.0 * halfExtent) * 88.0));
+    int y = static_cast<int>(std::floor((halfExtent - worldPos.y) / (2.0 * halfExtent) * 88.0));
+    return Pointi(x, y);
 }
 
 //----- (0047F138) --------------------------------------------------------
@@ -930,6 +946,12 @@ OutdoorLocation::~OutdoorLocation() {
     engine->config->graphics.SeasonsChange.removeListeners(this);
 }
 
+static constexpr float largeMapMaxFlightZ = 16000.0f;
+
+static bool freeFlightEnabled() {
+    return pOutdoor && pOutdoor->pTerrain.isLargeMap();
+}
+
 // TODO(pskelton): Magic numbers
 // TODO(pskelton): Split function up
 // TODO(pskelton): Pass party as param
@@ -980,7 +1002,7 @@ void ODM_ProcessPartyActions() {
     bool partyCloseToGround = pParty->pos.z - currentGroundLevel <= 32;
 
     // check if we should be flying
-    if (!engine->IsUnderwater() && !pParty->FlyActive()) {
+    if (!engine->IsUnderwater() && !pParty->FlyActive() && !freeFlightEnabled()) {
         pParty->bFlying = false;
         pParty->uFlags &= ~PARTY_FLAG_LANDING;
     }
@@ -1018,18 +1040,20 @@ void ODM_ProcessPartyActions() {
         switch (pPartyActionQueue->Next()) {
             case PARTY_FlyUp:
             {
-                if (!pParty->FlyActive() && !engine->IsUnderwater()) break;
+                bool freeFlight = freeFlightEnabled();
+                if (!pParty->FlyActive() && !engine->IsUnderwater() && !freeFlight) break;
 
                 pParty->bFlying = false;
-                if (engine->IsUnderwater() ||
+                if (engine->IsUnderwater() || freeFlight ||
                     pParty->pPartyBuffs[PARTY_BUFF_FLY].isGM ||
                     (pParty->pCharacters[pParty->pPartyBuffs[PARTY_BUFF_FLY].caster].mana > 0 || engine->config->debug.AllMagic.value())) {
-                    if (pParty->sPartySavedFlightZ < engine->config->gameplay.MaxFlightHeight.value() || partyNotTouchingFloor) {
+                    float maxFlightHeight = freeFlight ? largeMapMaxFlightZ : static_cast<float>(engine->config->gameplay.MaxFlightHeight.value());
+                    if (pParty->sPartySavedFlightZ < maxFlightHeight || partyNotTouchingFloor) {
                         pParty->bFlying = true;
                         pParty->velocity.z = 0;
                         noFlightBob = true;
                         pParty->uFlags &= ~(PARTY_FLAG_LANDING | PARTY_FLAG_JUMPING);
-                        if (pParty->sPartySavedFlightZ < engine->config->gameplay.MaxFlightHeight.value()) {
+                        if (pParty->sPartySavedFlightZ < maxFlightHeight) {
                             partyInputSpeed.z = pParty->walkSpeed * 4;
                             partyOldFlightZ = pParty->pos.z;
                         }
@@ -1235,9 +1259,9 @@ void ODM_ProcessPartyActions() {
 
     // Behaviour divergence from vanilla - now treat landing process as flying down for consistency
     if (pParty->uFlags & PARTY_FLAG_LANDING || flyDown) {
-        if (pParty->FlyActive() || engine->IsUnderwater()) {
+        if (pParty->FlyActive() || engine->IsUnderwater() || freeFlightEnabled()) {
             pParty->bFlying = false;
-            if (engine->IsUnderwater() ||
+            if (engine->IsUnderwater() || freeFlightEnabled() ||
                 pParty->pPartyBuffs[PARTY_BUFF_FLY].isGM ||
                 (pParty->pCharacters[pParty->pPartyBuffs[PARTY_BUFF_FLY].caster].mana > 0 || engine->config->debug.AllMagic.value())) {
                 partyOldFlightZ = pParty->pos.z;
@@ -1407,9 +1431,10 @@ void ODM_ProcessPartyActions() {
     }
 
     // height restriction
-    if (pParty->pos.z > 8160) {
-        pParty->uFallStartZ = 8160;
-        pParty->pos.z = 8160;
+    float heightLimit = pOutdoor->pTerrain.isLargeMap() ? largeMapMaxFlightZ : 8160.0f;
+    if (pParty->pos.z > heightLimit) {
+        pParty->uFallStartZ = heightLimit;
+        pParty->pos.z = heightLimit;
     }
 
     // new ground level

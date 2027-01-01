@@ -3,6 +3,9 @@
 #include <unordered_set>
 #include <memory>
 
+#include "Library/Config/AnyConfigEntry.h"
+#include "Library/Config/ConfigSection.h"
+
 #include "Utility/MapAccess.h"
 
 #include "InputEnumFunctions.h"
@@ -23,9 +26,27 @@ Io::KeyboardActionMapping::KeyboardActionMapping(std::shared_ptr<GameConfig> con
     fill(config->gamepad, &_gamepadEntryByInputAction);
 }
 
+static bool campaignEnabled(const GameConfig *config) {
+    const ConfigSection *mods = config->section("mods");
+    const AnyConfigEntry *entry = mods ? mods->entry("campaign_1567") : nullptr;
+    return entry && entry->type() == typeid(bool) && std::any_cast<bool>(entry->value());
+}
+
+static PlatformKey campaignKey(const GameConfig *config, InputAction action, PlatformKey key) {
+    if (!campaignEnabled(config))
+        return key;
+    if (action == INPUT_ACTION_SELECT_CHAR_5 && key == PlatformKey::KEY_NONE)
+        return PlatformKey::KEY_DIGIT_5;
+    if (action == INPUT_ACTION_SELECT_NPC_1 && key == PlatformKey::KEY_DIGIT_5)
+        return PlatformKey::KEY_DIGIT_6;
+    if (action == INPUT_ACTION_SELECT_NPC_2 && key == PlatformKey::KEY_DIGIT_6)
+        return PlatformKey::KEY_DIGIT_7;
+    return key;
+}
+
 PlatformKey Io::KeyboardActionMapping::keyFor(InputAction action) const {
     KeyConfigEntry *entry = valueOr(_keyboardEntryByInputAction, action, nullptr);
-    return entry ? entry->value() : PlatformKey::KEY_NONE;
+    return entry ? campaignKey(_config.get(), action, entry->value()) : PlatformKey::KEY_NONE;
 }
 
 PlatformKey Io::KeyboardActionMapping::gamepadKeyFor(InputAction action) const {
@@ -37,7 +58,7 @@ PlatformKey Io::KeyboardActionMapping::gamepadKeyFor(InputAction action) const {
 bool Io::KeyboardActionMapping::isBound(InputAction action, PlatformKey key) const {
     if (action == INPUT_ACTION_INVALID || key == PlatformKey::KEY_NONE)
         return false;
-    if (KeyConfigEntry *entry = valueOr(_keyboardEntryByInputAction, action, nullptr); entry && entry->value() == key)
+    if (KeyConfigEntry *entry = valueOr(_keyboardEntryByInputAction, action, nullptr); entry && campaignKey(_config.get(), action, entry->value()) == key)
         return true;
     if (KeyConfigEntry *entry = valueOr(_gamepadEntryByInputAction, action, nullptr); entry && entry->value() == key)
         return true;

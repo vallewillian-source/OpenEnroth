@@ -1095,15 +1095,18 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
     _set_3d_projection_matrix();
     _set_3d_modelview_matrix();
 
+    int cells = pOutdoor->pTerrain.cellCount();
+    int verts = cells + 1;
+
     // TODO(pskelton): move this to map loading
     // generate array and populate data
     if (!_terrainBuffer) {
-        std::vector<RenderVertexSoft> pTerrainVertices(128 * 128);
+        std::vector<RenderVertexSoft> pTerrainVertices(verts * verts);
 
         // generate vertex locations
-        for (int y = 0; y < 128; ++y)
-            for (int x = 0; x < 128; ++x)
-                pTerrainVertices[y * 128 + x].vWorldPosition = pOutdoor->pTerrain.vertexByGridUnsafe({x, y}).toFloat();
+        for (int y = 0; y < verts; ++y)
+            for (int x = 0; x < verts; ++x)
+                pTerrainVertices[y * verts + x].vWorldPosition = pOutdoor->pTerrain.vertexByGridUnsafe({x, y}).toFloat();
 
         // reserve first 7 layers for water tiles in unit 0
         std::shared_ptr<GraphicsImage> wtrtexture = assets->getBitmap("HDWTR000");
@@ -1115,9 +1118,11 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
             numterraintexloaded[0]++;
         }
 
-        for (int y = 0; y < 127; ++y) {
-            for (int x = 0; x < 127; ++x) {
-                // map is 127 x 127 squares - each square has two triangles - each tri has 3 verts
+        _terrainVertices.resize(static_cast<size_t>(cells) * cells * 6);
+
+        for (int y = 0; y < cells; ++y) {
+            for (int x = 0; x < cells; ++x) {
+                // each cell has two triangles - each tri has 3 verts
 
                 // first find all required textures for terrain and add to map
                 const auto &tile = pOutdoor->pTerrain.tileDataByGrid({x, y});
@@ -1172,50 +1177,50 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
                 // next calculate all vertices vertices
                 const auto &[norm, norm2] = pOutdoor->pTerrain.normalsByGridUnsafe({x, y});
 
-                GLfloat waterAttrib = isWater ? 0x1 : 0;
+                GLfloat waterAttrib = isWater ? 0x1 : static_cast<GLfloat>(tileunit << 8);
 
                 // calc each vertex
                 // [0] - x,y        n1
-                _terrainVertices[6 * (x + (127 * y))].pos = pTerrainVertices[y * 128 + x].vWorldPosition;
-                _terrainVertices[6 * (x + (127 * y))].texuv = Vec2f(0, 0);
-                _terrainVertices[6 * (x + (127 * y))].texturelayer = tilelayer;
-                _terrainVertices[6 * (x + (127 * y))].normal = norm;
-                _terrainVertices[6 * (x + (127 * y))].attribs = waterAttrib;
+                _terrainVertices[6 * (x + (cells * y))].pos = pTerrainVertices[y * verts + x].vWorldPosition;
+                _terrainVertices[6 * (x + (cells * y))].texuv = Vec2f(0, 0);
+                _terrainVertices[6 * (x + (cells * y))].texturelayer = tilelayer;
+                _terrainVertices[6 * (x + (cells * y))].normal = norm;
+                _terrainVertices[6 * (x + (cells * y))].attribs = waterAttrib;
 
                 // [1] - x+1,y+1    n1
-                _terrainVertices[6 * (x + (127 * y)) + 1].pos = pTerrainVertices[(y + 1) * 128 + x + 1].vWorldPosition;
-                _terrainVertices[6 * (x + (127 * y)) + 1].texuv = Vec2f(1, 1);
-                _terrainVertices[6 * (x + (127 * y)) + 1].texturelayer = tilelayer;
-                _terrainVertices[6 * (x + (127 * y)) + 1].normal = norm;
-                _terrainVertices[6 * (x + (127 * y)) + 1].attribs = waterAttrib;
+                _terrainVertices[6 * (x + (cells * y)) + 1].pos = pTerrainVertices[(y + 1) * verts + x + 1].vWorldPosition;
+                _terrainVertices[6 * (x + (cells * y)) + 1].texuv = Vec2f(1, 1);
+                _terrainVertices[6 * (x + (cells * y)) + 1].texturelayer = tilelayer;
+                _terrainVertices[6 * (x + (cells * y)) + 1].normal = norm;
+                _terrainVertices[6 * (x + (cells * y)) + 1].attribs = waterAttrib;
 
                 // [2] - x+1,y      n1
-                _terrainVertices[6 * (x + (127 * y)) + 2].pos = pTerrainVertices[y * 128 + x + 1].vWorldPosition;
-                _terrainVertices[6 * (x + (127 * y)) + 2].texuv = Vec2f(1, 0);
-                _terrainVertices[6 * (x + (127 * y)) + 2].texturelayer = tilelayer;
-                _terrainVertices[6 * (x + (127 * y)) + 2].normal = norm;
-                _terrainVertices[6 * (x + (127 * y)) + 2].attribs = waterAttrib;
+                _terrainVertices[6 * (x + (cells * y)) + 2].pos = pTerrainVertices[y * verts + x + 1].vWorldPosition;
+                _terrainVertices[6 * (x + (cells * y)) + 2].texuv = Vec2f(1, 0);
+                _terrainVertices[6 * (x + (cells * y)) + 2].texturelayer = tilelayer;
+                _terrainVertices[6 * (x + (cells * y)) + 2].normal = norm;
+                _terrainVertices[6 * (x + (cells * y)) + 2].attribs = waterAttrib;
 
                 // [3] - x,y        n2
-                _terrainVertices[6 * (x + (127 * y)) + 3].pos = pTerrainVertices[y * 128 + x].vWorldPosition;
-                _terrainVertices[6 * (x + (127 * y)) + 3].texuv = Vec2f(0, 0);
-                _terrainVertices[6 * (x + (127 * y)) + 3].texturelayer = tilelayer;
-                _terrainVertices[6 * (x + (127 * y)) + 3].normal = norm2;
-                _terrainVertices[6 * (x + (127 * y)) + 3].attribs = waterAttrib;
+                _terrainVertices[6 * (x + (cells * y)) + 3].pos = pTerrainVertices[y * verts + x].vWorldPosition;
+                _terrainVertices[6 * (x + (cells * y)) + 3].texuv = Vec2f(0, 0);
+                _terrainVertices[6 * (x + (cells * y)) + 3].texturelayer = tilelayer;
+                _terrainVertices[6 * (x + (cells * y)) + 3].normal = norm2;
+                _terrainVertices[6 * (x + (cells * y)) + 3].attribs = waterAttrib;
 
                 // [4] - x,y+1      n2
-                _terrainVertices[6 * (x + (127 * y)) + 4].pos = pTerrainVertices[(y + 1) * 128 + x].vWorldPosition;
-                _terrainVertices[6 * (x + (127 * y)) + 4].texuv = Vec2f(0, 1);
-                _terrainVertices[6 * (x + (127 * y)) + 4].texturelayer = tilelayer;
-                _terrainVertices[6 * (x + (127 * y)) + 4].normal = norm2;
-                _terrainVertices[6 * (x + (127 * y)) + 4].attribs = waterAttrib;
+                _terrainVertices[6 * (x + (cells * y)) + 4].pos = pTerrainVertices[(y + 1) * verts + x].vWorldPosition;
+                _terrainVertices[6 * (x + (cells * y)) + 4].texuv = Vec2f(0, 1);
+                _terrainVertices[6 * (x + (cells * y)) + 4].texturelayer = tilelayer;
+                _terrainVertices[6 * (x + (cells * y)) + 4].normal = norm2;
+                _terrainVertices[6 * (x + (cells * y)) + 4].attribs = waterAttrib;
 
                 // [5] - x+1,y+1    n2
-                _terrainVertices[6 * (x + (127 * y)) + 5].pos = pTerrainVertices[(y + 1) * 128 + x + 1].vWorldPosition;
-                _terrainVertices[6 * (x + (127 * y)) + 5].texuv = Vec2f(1, 1);
-                _terrainVertices[6 * (x + (127 * y)) + 5].texturelayer = tilelayer;
-                _terrainVertices[6 * (x + (127 * y)) + 5].normal = norm2;
-                _terrainVertices[6 * (x + (127 * y)) + 5].attribs = waterAttrib;
+                _terrainVertices[6 * (x + (cells * y)) + 5].pos = pTerrainVertices[(y + 1) * verts + x + 1].vWorldPosition;
+                _terrainVertices[6 * (x + (cells * y)) + 5].texuv = Vec2f(1, 1);
+                _terrainVertices[6 * (x + (cells * y)) + 5].texturelayer = tilelayer;
+                _terrainVertices[6 * (x + (cells * y)) + 5].normal = norm2;
+                _terrainVertices[6 * (x + (cells * y)) + 5].attribs = waterAttrib;
             }
         }
 
@@ -1386,7 +1391,7 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
     uniforms.submit(terrainshader);
 
     // actually draw the whole terrain
-    glDrawArrays(GL_TRIANGLES, 0, (127 * 127 * 6));
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(_terrainVertices.size()));
     drawcalls++;
 
     // unload
@@ -1416,36 +1421,36 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
         for (int loopy = (gridPos.y - scope); loopy <= (gridPos.y + scope); ++loopy) {
             for (int loopx = (gridPos.x - scope); loopx <= (gridPos.x + scope); ++loopx) {
                 if (loopy < 0) continue;
-                if (loopy > 127) continue;
+                if (loopy >= cells) continue;
                 if (loopx < 0) continue;
-                if (loopx > 127) continue;
+                if (loopx >= cells) continue;
 
 
                 // top tri
                 // x, y
-                VertexRenderList[0].vWorldPosition = _terrainVertices[6 * (loopx + (127 * loopy))].pos;
+                VertexRenderList[0].vWorldPosition = _terrainVertices[6 * (loopx + (cells * loopy))].pos;
                 // x + 1, y + 1
-                VertexRenderList[1].vWorldPosition = _terrainVertices[6 * (loopx + (127 * loopy)) + 1].pos;
+                VertexRenderList[1].vWorldPosition = _terrainVertices[6 * (loopx + (cells * loopy)) + 1].pos;
                 // x + 1, y
-                VertexRenderList[2].vWorldPosition = _terrainVertices[6 * (loopx + (127 * loopy)) + 2].pos;
+                VertexRenderList[2].vWorldPosition = _terrainVertices[6 * (loopx + (cells * loopy)) + 2].pos;
 
                 // bottom tri
                 // x, y
-                VertexRenderList[3].vWorldPosition = _terrainVertices[6 * (loopx + (127 * loopy)) + 3].pos;
+                VertexRenderList[3].vWorldPosition = _terrainVertices[6 * (loopx + (cells * loopy)) + 3].pos;
                 // x, y + 1
-                VertexRenderList[4].vWorldPosition = _terrainVertices[6 * (loopx + (127 * loopy)) + 4].pos;
+                VertexRenderList[4].vWorldPosition = _terrainVertices[6 * (loopx + (cells * loopy)) + 4].pos;
                 // x + 1, y + 1
-                VertexRenderList[5].vWorldPosition = _terrainVertices[6 * (loopx + (127 * loopy)) + 5].pos;
+                VertexRenderList[5].vWorldPosition = _terrainVertices[6 * (loopx + (cells * loopy)) + 5].pos;
 
                 float WorldMinZ = pOutdoor->GetPolygonMinZ(VertexRenderList, 6);
                 float WorldMaxZ = pOutdoor->GetPolygonMaxZ(VertexRenderList, 6);
 
                 // TODO(pskelton): terrain and boxes should be saved for easier retrieval
                 // test expanded box against bloodsplat
-                BBoxf thissquare{ _terrainVertices[6 * (loopx + (127 * loopy))].pos.x ,
-                                  _terrainVertices[6 * (loopx + (127 * loopy)) + 1].pos.x,
-                                  _terrainVertices[6 * (loopx + (127 * loopy)) + 1].pos.y,
-                                  _terrainVertices[6 * (loopx + (127 * loopy))].pos.y,
+                BBoxf thissquare{ _terrainVertices[6 * (loopx + (cells * loopy))].pos.x ,
+                                  _terrainVertices[6 * (loopx + (cells * loopy)) + 1].pos.x,
+                                  _terrainVertices[6 * (loopx + (cells * loopy)) + 1].pos.y,
+                                  _terrainVertices[6 * (loopx + (cells * loopy))].pos.y,
                                   WorldMinZ,
                                   WorldMaxZ };
 
@@ -3689,6 +3694,7 @@ void OpenGLRenderer::ReleaseTerrain() {
     std::map<std::string, int> terraintexmap;*/
 
     terraintexmap.clear();
+    _terrainVertices.clear();
 
     for (int i = 0; i < 8; i++) {
         glDeleteTextures(1, &terraintextures[i]);
