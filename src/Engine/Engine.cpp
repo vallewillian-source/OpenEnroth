@@ -232,28 +232,27 @@ void Engine::DrawGUI() {
     bool fullscreenGameplay = render->isFullscreenHud() && current_screen_type == SCREEN_GAME;
 
     if (fullscreenGameplay) {
-        GameUI_DrawRightPanelItems();
         _statusBar->drawText();
     } else {
         GameUI_DrawRightPanelFrames();
         _statusBar->draw();
-    }
 
-    if (!pMovie_Track && uGameState != GAME_STATE_CHANGE_LOCATION && !fullscreenGameplay) // ! pVideoPlayer->pSmackerMovie)
-        GameUI_DrawMinimap(Recti(488, 16, 137, 117), viewparams->uMinimapZoom);
+        if (!pMovie_Track && uGameState != GAME_STATE_CHANGE_LOCATION) // ! pVideoPlayer->pSmackerMovie)
+            GameUI_DrawMinimap(Recti(488, 16, 137, 117), viewparams->uMinimapZoom);
 
-    GameUI_DrawPartySpells();
-    GameUI_DrawHiredNPCs();
+        GameUI_DrawPartySpells();
+        GameUI_DrawHiredNPCs();
 
-    GameUI_DrawPortraits();
-    GameUI_DrawLifeManaBars();
-    GameUI_DrawCharacterSelectionFrame();
-    if (_44100D_should_alter_right_panel()) GameUI_DrawRightPanel();
+        GameUI_DrawPortraits();
+        GameUI_DrawLifeManaBars();
+        GameUI_DrawCharacterSelectionFrame();
+        if (_44100D_should_alter_right_panel()) GameUI_DrawRightPanel();
 
-    if (!pMovie_Track) {
-        spell_fx_renderer->DrawPlayerBuffAnims();
-        turnBasedOverlay.draw();
-        GameUI_DrawTorchlightAndWizardEye();
+        if (!pMovie_Track) {
+            spell_fx_renderer->DrawPlayerBuffAnims();
+            turnBasedOverlay.draw();
+            GameUI_DrawTorchlightAndWizardEye();
+        }
     }
 
     // TODO(captainurist): function-local statics, move the FPS counter state into Engine.

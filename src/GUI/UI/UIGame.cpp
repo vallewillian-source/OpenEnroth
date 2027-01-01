@@ -636,8 +636,14 @@ void GameUI_OnPlayerPortraitLeftClick(int uPlayerID) {
     }
 }
 
+static bool isFullscreenGameplay() {
+    return render->isFullscreenHud() && current_screen_type == SCREEN_GAME;
+}
+
 //----- (0041AD6E) --------------------------------------------------------
 void GameUI_DrawRightPanelItems() {
+    if (isFullscreenGameplay())
+        return;
     if (bookFlashTimer > pParty->GetPlayingTime())
         bookFlashTimer = {};
 
@@ -677,6 +683,9 @@ static std::string toCompactString(int value) {
 
 //----- (0041AEBB) --------------------------------------------------------
 void GameUI_DrawFoodAndGold() {
+    if (isFullscreenGameplay())
+        return;
+
     int text_y;
 
     if (uGameState != GAME_STATE_FINAL_WINDOW) {
@@ -691,6 +700,9 @@ void GameUI_DrawFoodAndGold() {
 
 //----- (0041B0C9) --------------------------------------------------------
 void GameUI_DrawLifeManaBars() {
+    if (isFullscreenGameplay())
+        return;
+
     bool party5 = pParty->pCharacters.size() > 4;
     for (int i = 0; i < pParty->pCharacters.size(); ++i) {
         if (pParty->pCharacters[i].health > 0) {
@@ -754,28 +766,6 @@ void GameUI_DrawRightPanelFrames() {
     // render->Present();
 }
 
-static bool isOverVisibleGameControl(Pointi mousePos) {
-    if (lWindowList.empty())
-        return false;
-
-    GUIWindow *win = lWindowList.back();
-    if (!win->Contains(mousePos.x, mousePos.y))
-        return false;
-
-    for (GUIButton *button : win->vButtons) {
-        if (button->id == "Game_Viewport" || button->msg == UIMSG_ClickZoomInBtn || button->msg == UIMSG_ClickZoomOutBtn ||
-            (button->msg == UIMSG_0 && button->uData == UIMSG_ShowStatus_DateTime))
-            continue; // The world viewport and hidden minimap controls let the world hover through.
-        if (button->uButtonType == BUTTON_TYPE_CHARACTER) {
-            if (button->containsOval(mousePos))
-                return true;
-        } else if (button->Contains(mousePos)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 void GameUI_WritePointedObjectStatusString() {
     int requiredSkillpoints;
     UIMessageType pMessageType1;
@@ -809,9 +799,8 @@ void GameUI_WritePointedObjectStatusString() {
     };
 
     if (current_screen_type == SCREEN_GAME) {
-        bool fullscreenHud = render->isFullscreenHud();
-        bool fullscreenWorld = fullscreenHud && !isOverVisibleGameControl(mousePos);
-        bool inClassicWorldBounds = !fullscreenHud && pX <= (renDims.w - 1) * 0.73125 && pY <= (renDims.h - 1) * 0.73125;
+        bool fullscreenWorld = render->isFullscreenHud();
+        bool inClassicWorldBounds = !fullscreenWorld && pX <= (renDims.w - 1) * 0.73125 && pY <= (renDims.h - 1) * 0.73125;
         if (fullscreenWorld || inClassicWorldBounds) {
             if (!fullscreenWorld && !pClassicPageRect.contains(Pointi(pX, pY))) {
                 if (uLastPointedObjectID)
@@ -1035,10 +1024,6 @@ void GameUI_WritePointedObjectStatusString() {
         if (win->Contains(pX, pY)) {
             // TODO(pskelton): this looks duplicated extract
             for (GUIButton *pButton : win->vButtons) {
-                if (render->isFullscreenHud() && current_screen_type == SCREEN_GAME &&
-                    (pButton->msg == UIMSG_ClickZoomInBtn || pButton->msg == UIMSG_ClickZoomOutBtn ||
-                     (pButton->msg == UIMSG_0 && pButton->uData == UIMSG_ShowStatus_DateTime)))
-                    continue;
                 switch (pButton->uButtonType) {
                     case BUTTON_TYPE_NORMAL:
                         if (pButton->Contains(mousePos)) {
@@ -1099,6 +1084,9 @@ void GameUI_WritePointedObjectStatusString() {
 
 //----- (0044158F) --------------------------------------------------------
 void GameUI_DrawCharacterSelectionFrame() {
+    if (isFullscreenGameplay())
+        return;
+
     if (pParty->hasActiveCharacter())
         render->DrawQuad2D(game_ui_player_selection_frame,
             {playerPortraitX(pParty->activeCharacterIndex()) - 9, 380});
@@ -1106,6 +1094,9 @@ void GameUI_DrawCharacterSelectionFrame() {
 
 //----- (0044162D) --------------------------------------------------------
 void GameUI_DrawPartySpells() {
+    if (isFullscreenGameplay())
+        return;
+
     for (int i = 0; i < spellBuffsAtRightPanel.size(); ++i) {
         if (pParty->pPartyBuffs[spellBuffsAtRightPanel[i]].Active()) {
             std::shared_ptr<GraphicsImage> icon = party_buff_icons[i];
@@ -1155,6 +1146,9 @@ void GameUI_DrawPartySpells() {
 
 //----- (004921C1) --------------------------------------------------------
 void GameUI_DrawPortraits() {
+    if (isFullscreenGameplay())
+        return;
+
     std::shared_ptr<GraphicsImage> pPortrait;
 
     pParty->updateDelayedReaction();
@@ -1235,6 +1229,9 @@ void GameUI_DrawPortraits() {
 
 //----- (00441498) --------------------------------------------------------
 void GameUI_DrawTorchlightAndWizardEye() {
+    if (isFullscreenGameplay())
+        return;
+
     if (current_screen_type == SCREEN_GAME ||
         current_screen_type == SCREEN_MENU ||
         current_screen_type == SCREEN_OPTIONS ||
@@ -1256,6 +1253,9 @@ void GameUI_DrawTorchlightAndWizardEye() {
 
 //----- (00491F87) --------------------------------------------------------
 void GameUI_DrawHiredNPCs() {
+    if (isFullscreenGameplay())
+        return;
+
     signed int uFrameID;
 
     if (!isHirelingsBlockedOnMap(engine->_currentLoadedMapId)) {

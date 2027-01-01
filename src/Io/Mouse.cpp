@@ -237,10 +237,8 @@ void Io::Mouse::UI_OnMouseLeftClick(bool isDoubleClick) {
         for (GUIWindow *win : *checkWindowList) {
             if (win->Contains(x, y) || (targetedSpellWorld && win == pGUIWindow_CastTargetedSpell.get())) {
                 for (GUIButton *control : win->vButtons) {
-                    if (fullscreenGameplay && win == pPrimaryWindow.get() &&
-                        (control->msg == UIMSG_ClickZoomInBtn || control->msg == UIMSG_ClickZoomOutBtn ||
-                         (control->msg == UIMSG_0 && control->uData == UIMSG_ShowStatus_DateTime)))
-                        continue; // The minimap and its controls are hidden in fullscreen gameplay.
+                    if (fullscreenGameplay && win == pPrimaryWindow.get() && control->id != "Game_Viewport")
+                        continue; // Old HUD controls are hidden in fullscreen gameplay.
                     if (control->uButtonType == BUTTON_TYPE_NORMAL) {
                         if (control->Contains(x, y)) {
                             control->field_2C_is_pushed = true;
