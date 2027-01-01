@@ -78,6 +78,7 @@ static GLuint framebuffer = 0;
 static GLuint framebufferTextures[2] = {0, 0};
 static GLuint sceneFramebuffer = 0;
 static GLuint sceneFramebufferTextures[2] = {0, 0};
+static Sizei sceneFramebufferSize = {0, 0};
 static GLuint panelsFramebuffer = 0;
 static GLuint panelsTexture = 0;
 static bool OpenGLES = false;
@@ -967,17 +968,32 @@ RgbaImage OpenGLRenderer::MakeFullScreenshot() {
     GL_Check_Framebuffer(__FUNCTION__);
 
     glDisable(GL_SCISSOR_TEST);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, sceneFramebuffer);
-    glBlitFramebuffer(0, 0, sceneSize.w, sceneSize.h, 0, 0, sceneSize.w, sceneSize.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    if (frameLayout.fullscreenHud && !_sceneBegunThisFrame) {
+        glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+    } else {
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, sceneFramebuffer);
+        glBlitFramebuffer(0, 0, sceneSize.w, sceneSize.h, 0, 0, sceneSize.w, sceneSize.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    }
 
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
     glEnable(GL_BLEND);
     if (frameLayout.fullscreenHud) {
-        if (panelsTexture)
-            drawTextureLayer(panelsTexture, sceneSize, Recti(Pointi(0, 0), sceneSize), Recti(Pointi(0, 0), sceneSize));
-        Sizei interfaceSize = interfaceLayerSize();
-        drawTextureLayer(framebufferTextures[0], interfaceSize, Recti(Pointi(0, 0), interfaceSize), Recti(Pointi(0, 0), sceneSize));
+        if (!_sceneBegunThisFrame) {
+            Sizei interfaceSize = interfaceLayerSize();
+            drawTextureLayer(framebufferTextures[0], interfaceSize, classicInterfaceSource(), frameLayout.presentRect);
+        } else {
+            if (_pausedWorld) {
+                drawDarkOverlay(0.5f);
+                glDisable(GL_DEPTH_TEST);
+                glDisable(GL_CULL_FACE);
+            }
+            if (panelsTexture)
+                drawTextureLayer(panelsTexture, sceneSize, Rectf(0.0f, 0.0f, sceneSize.w, sceneSize.h), Recti(Pointi(0, 0), sceneSize));
+            drawTextureLayer(framebufferTextures[0], interfaceLayerSize(), fullscreenInterfaceSource(), Recti(Pointi(0, 0), sceneSize));
+        }
     } else {
         drawInterfaceLayer(Recti(Pointi(0, 0), sceneSize));
     }
@@ -2406,19 +2422,37 @@ Sizei OpenGLRenderer::interfaceLayerSize() const {
     return frameLayout.fullscreenHud ? frameLayout.logicalRect.size() : outputRender;
 }
 
-Recti OpenGLRenderer::classicInterfaceSource() const {
+Rectf OpenGLRenderer::classicInterfaceSource() const {
     if (!frameLayout.fullscreenHud)
-        return Recti(Pointi(0, 0), outputRender);
+        return Rectf(0.0f, 0.0f, outputRender.w, outputRender.h);
 
-    return Recti(-frameLayout.logicalRect.x, -frameLayout.logicalRect.y, outputRender.w, outputRender.h);
+    return Rectf(-frameLayout.logicalRect.x, -frameLayout.logicalRect.y, outputRender.w, outputRender.h);
+}
+
+Rectf OpenGLRenderer::fullscreenInterfaceSource() const {
+    Sizei size = interfaceLayerSize();
+    if (!frameLayout.fullscreenHud)
+        return Rectf(0.0f, 0.0f, size.w, size.h);
+
+    const FrameLayout &layout = frameLayout;
+    float u0 = -static_cast<float>(layout.presentRect.x) / layout.scale - layout.logicalRect.x;
+    float v0 = static_cast<float>(layout.logicalRect.y + layout.logicalRect.h) -
+               static_cast<float>(outputPresent.h - layout.presentRect.y) / layout.scale;
+    float u1 = u0 + outputPresent.w / layout.scale;
+    float v1 = v0 + outputPresent.h / layout.scale;
+    u0 = std::clamp(u0, 0.0f, static_cast<float>(size.w));
+    v0 = std::clamp(v0, 0.0f, static_cast<float>(size.h));
+    u1 = std::clamp(u1, 0.0f, static_cast<float>(size.w));
+    v1 = std::clamp(v1, 0.0f, static_cast<float>(size.h));
+    return Rectf(u0, v0, std::max(0.0f, u1 - u0), std::max(0.0f, v1 - v0));
 }
 
 void OpenGLRenderer::drawInterfaceLayer(const Recti &targetRect) {
     Sizei size = interfaceLayerSize();
-    drawTextureLayer(framebufferTextures[0], size, Recti(Pointi(0, 0), size), targetRect);
+    drawTextureLayer(framebufferTextures[0], size, Rectf(0.0f, 0.0f, size.w, size.h), targetRect);
 }
 
-void OpenGLRenderer::drawTextureLayer(GLuint texture, Sizei textureSize, const Recti &srcRect, const Recti &targetRect) {
+void OpenGLRenderer::drawTextureLayer(GLuint texture, Sizei textureSize, const Rectf &srcRect, const Recti &targetRect) {
     if (!_twodBuffer) {
         _twodBuffer.reset(GL_DYNAMIC_DRAW,
             &TwoDVertex::pos,
@@ -2433,10 +2467,10 @@ void OpenGLRenderer::drawTextureLayer(GLuint texture, Sizei textureSize, const R
     float w = static_cast<float>(targetRect.w);
     float h = static_cast<float>(targetRect.h);
     float textureId = static_cast<float>(texture);
-    float u1 = static_cast<float>(srcRect.x) / textureSize.w;
-    float v1 = static_cast<float>(srcRect.y) / textureSize.h;
-    float u2 = static_cast<float>(srcRect.x + srcRect.w) / textureSize.w;
-    float v2 = static_cast<float>(srcRect.y + srcRect.h) / textureSize.h;
+    float u1 = srcRect.x / textureSize.w;
+    float v1 = srcRect.y / textureSize.h;
+    float u2 = (srcRect.x + srcRect.w) / textureSize.w;
+    float v2 = (srcRect.y + srcRect.h) / textureSize.h;
 
     std::array<TwoDVertex, 6> vertices = {};
     auto addVertex = [&](int index, float x, float y, float u, float v) {
@@ -2592,9 +2626,8 @@ void OpenGLRenderer::flushAndScale() {
             if (_pausedWorld)
                 drawDarkOverlay(0.5f);
             if (panelsTexture)
-                drawTextureLayer(panelsTexture, outputPresent, Recti(Pointi(0, 0), outputPresent), Recti(Pointi(0, 0), outputPresent));
-            Sizei interfaceSize = interfaceLayerSize();
-            drawTextureLayer(framebufferTextures[0], interfaceSize, Recti(Pointi(0, 0), interfaceSize), Recti(Pointi(0, 0), outputPresent));
+                drawTextureLayer(panelsTexture, outputPresent, Rectf(0.0f, 0.0f, outputPresent.w, outputPresent.h), Recti(Pointi(0, 0), outputPresent));
+            drawTextureLayer(framebufferTextures[0], interfaceLayerSize(), fullscreenInterfaceSource(), Recti(Pointi(0, 0), outputPresent));
         } else {
             glBlitFramebuffer(0, 0, frameLayout.sceneSize.w, frameLayout.sceneSize.h,
                               frameLayout.presentRect.x, frameLayout.presentRect.y,
@@ -3739,13 +3772,21 @@ bool OpenGLRenderer::Reinitialize(bool firstInit) {
     if (firstInit) // Clear only on first init as it will introduce brief black artifacts on window resize.
         glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+    GLuint oldSceneFramebuffer = sceneFramebuffer;
+    GLuint oldSceneTextures[2] = {sceneFramebufferTextures[0], sceneFramebufferTextures[1]};
+    Sizei oldSceneSize = sceneFramebufferSize;
+    bool preserveScene = frameLayout.fullscreenHud && oldSceneFramebuffer != 0 && oldSceneSize.w > 0 && oldSceneSize.h > 0;
+
     glDeleteFramebuffers(1, &framebuffer);
     glDeleteTextures(2, framebufferTextures);
-    glDeleteFramebuffers(1, &sceneFramebuffer);
-    glDeleteTextures(2, sceneFramebufferTextures);
+    if (!preserveScene) {
+        glDeleteFramebuffers(1, &oldSceneFramebuffer);
+        glDeleteTextures(2, oldSceneTextures);
+    }
     sceneFramebuffer = 0;
     sceneFramebufferTextures[0] = 0;
     sceneFramebufferTextures[1] = 0;
+    sceneFramebufferSize = {0, 0};
 
     glGenFramebuffers(1, &framebuffer);
     glGenTextures(2, framebufferTextures);
@@ -3794,12 +3835,27 @@ bool OpenGLRenderer::Reinitialize(bool firstInit) {
         glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, sceneFramebufferTextures[0], 0);
         glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, sceneFramebufferTextures[1], 0);
         GL_Check_Framebuffer(__FUNCTION__);
+        sceneFramebufferSize = frameLayout.sceneSize;
 
         glDisable(GL_SCISSOR_TEST);
         glClearColor(0.0f, 0.0f, 0.0f, 1.0f);
         glClearDepthf(1.0f);
-        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        if (preserveScene) {
+            glClear(GL_DEPTH_BUFFER_BIT);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, oldSceneFramebuffer);
+            glBlitFramebuffer(0, 0, oldSceneSize.w, oldSceneSize.h,
+                              0, 0, frameLayout.sceneSize.w, frameLayout.sceneSize.h,
+                              GL_COLOR_BUFFER_BIT, GL_LINEAR);
+            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        } else {
+            glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        }
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, previousFramebuffer);
+    }
+
+    if (preserveScene) {
+        glDeleteFramebuffers(1, &oldSceneFramebuffer);
+        glDeleteTextures(2, oldSceneTextures);
     }
 
     glDeleteFramebuffers(1, &panelsFramebuffer);
@@ -3838,6 +3894,7 @@ bool OpenGLRenderer::Reinitialize(bool firstInit) {
     this->clipRect = frameLayout.fullscreenHud ? frameLayout.logicalRect : Recti(Pointi(0, 0), outputRender);
     _sceneTargetActive = false;
     _sceneBegunThisFrame = false;
+    _pausedWorld = false;
 
     // PostInitialization();
 

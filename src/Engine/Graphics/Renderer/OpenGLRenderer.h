@@ -144,7 +144,7 @@ class OpenGLRenderer : public BaseRenderer {
      * @param srcRect                   Source rectangle in texture pixels.
      * @param targetRect                Destination rectangle in window pixels.
      */
-    void drawTextureLayer(GLuint texture, Sizei textureSize, const Recti &srcRect, const Recti &targetRect);
+    void drawTextureLayer(GLuint texture, Sizei textureSize, const Rectf &srcRect, const Recti &targetRect);
 
     /**
      * Dims the whole window over the already blitted world.
@@ -161,7 +161,12 @@ class OpenGLRenderer : public BaseRenderer {
     /**
      * @return                          Source rectangle of the classic interface core in interface layer pixels.
      */
-    Recti classicInterfaceSource() const;
+    Rectf classicInterfaceSource() const;
+
+    /**
+     * @return                          Source rectangle of the logical area shown across the window in interface layer pixels.
+     */
+    Rectf fullscreenInterfaceSource() const;
 
     Recti clipRect;
     bool _sceneTargetActive = false;

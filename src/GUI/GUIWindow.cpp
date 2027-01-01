@@ -1094,6 +1094,7 @@ void UI_Create() {
     ui_buttyes2 = assets->getIcon("BUTTYES2");
 
     pPrimaryWindow = std::make_unique<GUIWindow>(WINDOW_GAME_UI, Pointi{0, 0}, render->GetRenderDimensions());
+    pPrimaryWindow->CreateButton("Game_Viewport", {7, 8}, {460, 343}, BUTTON_TYPE_NORMAL, 0, UIMSG_MouseLeftClickInGame, 0);
 
     pPrimaryWindow->CreateCharacterButtons();
 
@@ -1159,8 +1160,13 @@ void UI_Create() {
     pBtn_NPCRight = pPrimaryWindow->CreateButton({626, 178}, ui_btn_npc_right->size(), BUTTON_TYPE_NORMAL, 0,
                                                  UIMSG_ScrollNPCPanel, 1, INPUT_ACTION_INVALID, "", {ui_btn_npc_right });
 
-    // The world viewport button is consulted last so controls drawn over the world get the click first.
-    pPrimaryWindow->CreateButton("Game_Viewport", {7, 8}, {460, 343}, BUTTON_TYPE_NORMAL, 0, UIMSG_MouseLeftClickInGame, 0);
+    if (render->config->graphics.FullscreenHud.value()) {
+        // The world viewport button is consulted last so controls drawn over the world get the click first.
+        auto viewportButton = std::find_if(pPrimaryWindow->vButtons.begin(), pPrimaryWindow->vButtons.end(),
+                                           [](GUIButton *button) { return button->id == "Game_Viewport"; });
+        if (viewportButton != pPrimaryWindow->vButtons.end())
+            std::rotate(viewportButton, viewportButton + 1, pPrimaryWindow->vButtons.end());
+    }
 
     LoadPartyBuffIcons();
 }

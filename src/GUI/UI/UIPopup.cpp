@@ -93,9 +93,29 @@ std::array<stat_coord, 26> stat_string_coord = // 4E2940
 std::array<int16_t, 4> RightClickPortraitXmin = {{20, 131, 242, 357}};
 std::array<int16_t, 4> RightClickPortraitXmax = {{83, 198, 312, 423}};
 
+static int portraitIndexAtPoint(Pointi point) {
+    static constexpr std::array<int, 5> characterButtonX5 = {{15, 107, 199, 291, 383}};
+    static constexpr std::array<int, 4> characterButtonX4 = {{29, 145, 260, 375}};
+    bool party5 = pParty->pCharacters.size() > 4;
+    for (int i = 0; i < pParty->pCharacters.size(); ++i) {
+        int x = party5 ? characterButtonX5[i] : characterButtonX4[i];
+        if (point.x >= x - 2 && point.x < x + 65 && point.y >= 380 && point.y < 470)
+            return i;
+    }
+    return -1;
+}
+
 bool tryUseItemOnPortrait(Pointi mousePos) {
     if (pParty->pPickedItem.itemId == ITEM_NULL)
         return false;
+    if (render->isFullscreenHud()) {
+        int characterIndex = portraitIndexAtPoint(mousePos);
+        if (characterIndex >= 0) {
+            useHeldItem(characterIndex);
+            return true;
+        }
+        return false;
+    }
     for (int i = 0; i < pParty->pCharacters.size(); ++i) {
         if (mousePos.x > RightClickPortraitXmin[i] && mousePos.x < RightClickPortraitXmax[i] &&
             mousePos.y > 375 && mousePos.y < 466) {
@@ -1778,6 +1798,29 @@ void UI_OnMouseRightClick(Pointi mousePos) {
 
         case SCREEN_GAME: {
             if (GetCurrentMenuID() > MENU_MAIN) break;
+
+            if (render->isFullscreenHud()) {
+                int characterIndex = portraitIndexAtPoint(mousePos);
+                if (characterIndex >= 0) {
+                    GameUI_CharacterQuickRecord_Draw(Recti(38, 60, 400, 200), characterIndex);
+                } else if (pViewport.contains(mousePos)) {
+                    Recti popup_window(mousePos.x - 350, 40, 320, 320);
+                    if (mousePos.x <= pViewport.center().x)
+                        popup_window.x = mousePos.x + 30;
+                    Pid pointedObject = engine->PickMouseForInfo().pid;
+                    if (pointedObject.type() == OBJECT_Actor) {
+                        render->BeginScene2D();
+                        auto [w, h] = MonsterPopup_Draw(pointedObject.id(), nullptr);
+                        popup_window.w = w;
+                        popup_window.h = h;
+                        GUIWindow::DrawMessageBox(popup_window, "");
+                        MonsterPopup_Draw(pointedObject.id(), &popup_window);
+                    }
+                    if (pointedObject.type() == OBJECT_Sprite && !(pObjectTable->pObjects[pSpriteObjects[pointedObject.id()].uObjectDescID].uFlags & OBJECT_DESC_UNPICKABLE))
+                        GameUI_DrawItemInfo(&pSpriteObjects[pointedObject.id()].containing_item);
+                }
+                break;
+            }
 
             if ((signed int)pY > pClassicPageRect.y + pClassicPageRect.h - 1) {
                 int characterIndex = pX / 118;

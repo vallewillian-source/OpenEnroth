@@ -5,7 +5,10 @@
 #include <vector>
 #include <utility>
 
+#include <glm/glm.hpp>
+
 #include "Engine/Engine.h"
+#include "Camera.h"
 #include "Engine/Objects/Decoration.h"
 #include "Engine/Graphics/BspRenderer.h"
 #include "Engine/Graphics/Outdoor.h"
@@ -593,6 +596,19 @@ void Vis::CastPickRay(float fMouseX, float fMouseY, float fPickDepth, Vec3f *ori
     origin->z = pCamera3D->vCameraPos.z;
     origin->x = pCamera3D->vCameraPos.x;
     origin->y = pCamera3D->vCameraPos.y;
+
+    if (render->isFullscreenHud()) {
+        // Invert Camera3D::Project: the screen offsets are the view-space left and up components at the view plane distance.
+        glm::vec3 viewDirection(pCamera3D->ViewPlaneDistPixels,
+                                pViewport.center().x - fMouseX,
+                                pViewport.center().y - fMouseY);
+        glm::vec3 worldDirection = viewDirection * glm::transpose(pCamera3D->ViewMatrix);
+        float length = glm::length(worldDirection);
+        if (length > 0.0f)
+            worldDirection *= fPickDepth / length;
+        *step = Vec3f(worldDirection.x, worldDirection.y, worldDirection.z);
+        return;
+    }
 
     int yawAngle = (pCamera3D->_viewYaw + UnprojectX(fMouseX)) & TrigLUT.uDoublePiMask;
     int pitchAngle = (-pCamera3D->_viewPitch + UnprojectY(fMouseY)) & TrigLUT.uDoublePiMask;

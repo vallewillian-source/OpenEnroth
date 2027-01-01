@@ -772,7 +772,8 @@ void GameUI_WritePointedObjectStatusString() {
     pX = mousePos.x;
     pY = mousePos.y;
     Sizei renDims = render->GetRenderDimensions();
-    if (pX < 0 || pX > renDims.w - 1 || pY < 0 || pY > renDims.h - 1)
+    Recti logical = render->logicalRect();
+    if (!logical.contains(Pointi(pX, pY)))
         return;
 
     auto shouldMirror = [&](GUIWindow *pWindow) -> bool {
@@ -786,9 +787,10 @@ void GameUI_WritePointedObjectStatusString() {
     };
 
     if (current_screen_type == SCREEN_GAME) {
-        if (pX <= (renDims.w - 1) * 0.73125 &&
-            pY <= (renDims.h - 1) * 0.73125) {
-            if (!pClassicPageRect.contains(Pointi(pX, pY))) {
+        bool fullscreenWorld = render->isFullscreenHud();
+        bool inClassicWorldBounds = pX <= (renDims.w - 1) * 0.73125 && pY <= (renDims.h - 1) * 0.73125;
+        if (fullscreenWorld || inClassicWorldBounds) {
+            if (!fullscreenWorld && !pClassicPageRect.contains(Pointi(pX, pY))) {
                 if (uLastPointedObjectID)
                     engine->_statusBar->clearPermanent();
                 uLastPointedObjectID = Pid();

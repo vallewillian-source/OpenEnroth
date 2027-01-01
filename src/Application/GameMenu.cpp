@@ -384,6 +384,11 @@ void Menu::MenuLoop() {
             current_screen_type == SCREEN_KEYBOARD_OPTIONS)) {
         MessageLoopWithWait();
 
+        if (render->isFullscreenHud()) {
+            render->ClearHudLayers();
+            render->BeginPausedScene3D();
+        }
+
         GameUI_WritePointedObjectStatusString();
         render->BeginScene2D();
         engine->DrawGUI();

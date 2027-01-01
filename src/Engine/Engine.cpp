@@ -155,30 +155,25 @@ void Engine::drawWorld() {
     updateCamera();
 
     if (render->isFullscreenHud()) {
-        if (pMovie_Track) {
+        if (pMovie_Track || PauseGameDrawing()) {
             render->BeginPausedScene3D();
             return;
         }
 
-        bool paused = PauseGameDrawing();
-        if (paused) {
-            render->BeginPausedScene3D();
+        render->BeginScene3D();
+        if (uCurrentlyLoadedLevelType == LEVEL_INDOOR) {
+            pIndoor->Draw();
         } else {
-            render->BeginScene3D();
-            if (uCurrentlyLoadedLevelType == LEVEL_INDOOR) {
-                pIndoor->Draw();
-            } else {
-                assert(uCurrentlyLoadedLevelType == LEVEL_OUTDOOR);
-                pOutdoor->Draw();
-            }
-
-            decal_builder->DrawBloodsplats();
+            assert(uCurrentlyLoadedLevelType == LEVEL_OUTDOOR);
+            pOutdoor->Draw();
         }
+
+        decal_builder->DrawBloodsplats();
         render->DoRenderBillboards_D3D();
         draw_debug_outlines();
         spell_fx_renderer->RenderSpecialEffects();
         render->BeginWorldOverlay();
-        if (!paused && current_screen_type == SCREEN_GAME && uCurrentlyLoadedLevelType == LEVEL_OUTDOOR)
+        if (current_screen_type == SCREEN_GAME && uCurrentlyLoadedLevelType == LEVEL_OUTDOOR)
             pWeather->Draw();
         render->EndWorldOverlay();
         return;
