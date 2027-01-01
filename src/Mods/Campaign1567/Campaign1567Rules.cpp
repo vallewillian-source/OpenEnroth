@@ -142,3 +142,11 @@ const CampaignClassRules *Campaign1567Rules::classRules(Class classType) const {
             return &rules;
     return nullptr;
 }
+
+std::optional<CampaignSpellRules> Campaign1567Rules::spellRules(SpellId spell) const {
+    return _spells.rulesFor(spell);
+}
+
+std::span<const SpellId> Campaign1567Rules::spellbookSpells(MagicSchool school) const {
+    return _spells.bookSpells(school);
+}

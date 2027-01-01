@@ -3,9 +3,11 @@
 #include <memory>
 #include <vector>
 #include <string>
+#include <utility>
 
 #include "Engine/Engine.h"
 #include "Engine/EngineGlobals.h"
+#include "Engine/ModHooks/CampaignRules.h"
 #include "Engine/Evt/Processor.h"
 #include "Engine/Graphics/Camera.h"
 #include "Engine/Objects/Decoration.h"
@@ -109,6 +111,82 @@ static void setSpellRecovery(CastSpellInfo *pCastSpell,
     // It's here to set character portrain emotion on spell cast.
     // There's no actual spell speech.
     pPlayer->playReaction(SPEECH_CAST_SPELL);
+}
+
+static int firstAidHealAmount(Mastery spellMastery, int spellLevel) {
+    switch (spellMastery) {
+        case MASTERY_NOVICE:
+            return 2 * spellLevel + 5;
+        case MASTERY_EXPERT:
+            return 3 * spellLevel + 5;
+        case MASTERY_MASTER:
+            return 4 * spellLevel + 5;
+        case MASTERY_GRANDMASTER:
+            return 5 * spellLevel + 5;
+        default:
+            assert(false);
+            return 0;
+    }
+}
+
+static std::pair<Duration, int> slowDurationAndPower(Mastery spellMastery, int spellLevel) {
+    switch (spellMastery) {
+        case MASTERY_NOVICE:
+            return {Duration::fromMinutes(3 * spellLevel), 2};
+        case MASTERY_EXPERT:
+            return {Duration::fromMinutes(5 * spellLevel), 2};
+        case MASTERY_MASTER:
+            return {Duration::fromMinutes(5 * spellLevel), 4};
+        case MASTERY_GRANDMASTER:
+            return {Duration::fromMinutes(5 * spellLevel), 8};
+        default:
+            assert(false);
+            return {0_ticks, 0};
+    }
+}
+
+static Duration partyBuffDuration(Mastery spellMastery, int spellLevel) {
+    switch (spellMastery) {
+        case MASTERY_NOVICE: // MM6 only
+        case MASTERY_EXPERT:
+            return Duration::fromHours(1) + Duration::fromMinutes(5 * spellLevel);
+        case MASTERY_MASTER:
+            return Duration::fromHours(1) + Duration::fromMinutes(15 * spellLevel);
+        case MASTERY_GRANDMASTER:
+            return Duration::fromHours(spellLevel + 1);
+        default:
+            assert(false);
+            return 0_ticks;
+    }
+}
+
+static int regenerationPower(Mastery spellMastery) {
+    switch (spellMastery) {
+        case MASTERY_NOVICE:
+        case MASTERY_EXPERT:
+            return 1;
+        case MASTERY_MASTER:
+            return 3;
+        case MASTERY_GRANDMASTER:
+            return 10;
+        default:
+            assert(false);
+            return 0;
+    }
+}
+
+static Duration fearDuration(Mastery spellMastery, int spellLevel) {
+    switch (spellMastery) {
+        case MASTERY_NOVICE: // MM6 only
+        case MASTERY_EXPERT: // MM6 only
+        case MASTERY_MASTER:
+            return Duration::fromMinutes(3 * spellLevel);
+        case MASTERY_GRANDMASTER:
+            return Duration::fromMinutes(5 * spellLevel);
+        default:
+            assert(false);
+            return 0_ticks;
+    }
 }
 
 // TODO(pskelton): caster index not supplied to buffs ".Apply"
@@ -294,6 +372,115 @@ void CastSpellInfoHelpers::castSpell() {
                 int param2 = std::to_underlying(pCastSpell->flags & ON_CAST_CastViaScroll);
                 engine->_messageQueue->addMessageCurrentFrame(UIMSG_OnCastLloydsBeacon, Pid(OBJECT_Character, pCastSpell->casterCharacterIndex).packed(), param2);
                 pCastSpell->flags |= ON_CAST_NoRecoverySpell;
+            }
+        } else if (std::optional<CampaignSpellRules> campaignSpell = campaignRules().spellRules(pCastSpell->uSpellID)) {
+            switch (campaignSpell->effect) {
+                case CampaignSpellEffect::HEAL_ALLY:
+                {
+                    int targetIndex = pCastSpell->targetCharacterIndex;
+                    pParty->pCharacters[targetIndex].Heal(firstAidHealAmount(spell_mastery, spell_level));
+                    spell_fx_renderer->SetPlayerBuffAnim(SPELL_BODY_FIRST_AID, targetIndex);
+                    break;
+                }
+                case CampaignSpellEffect::CURE_POISON_DISEASE:
+                {
+                    int targetIndex = pCastSpell->targetCharacterIndex;
+                    Character &target = pParty->pCharacters[targetIndex];
+                    spell_fx_renderer->SetPlayerBuffAnim(SPELL_BODY_CURE_POISON, targetIndex);
+                    target.conditions.reset(CONDITION_POISON_WEAK);
+                    target.conditions.reset(CONDITION_POISON_MEDIUM);
+                    target.conditions.reset(CONDITION_POISON_SEVERE);
+                    target.conditions.reset(CONDITION_DISEASE_WEAK);
+                    target.conditions.reset(CONDITION_DISEASE_MEDIUM);
+                    target.conditions.reset(CONDITION_DISEASE_SEVERE);
+                    break;
+                }
+                case CampaignSpellEffect::SLOW_NEARBY:
+                {
+                    auto [spell_duration, spell_power] = slowDurationAndPower(spell_mastery, spell_level);
+                    pSpellSprite.spriteId = SPRITE_SPELL_LIGHT_DISPEL_MAGIC_1;
+                    initSpellSprite(&pSpellSprite, spell_level, spell_mastery, pCastSpell);
+                    for (Actor *actor : engine->vis->getActorsInViewport(engine->config->gameplay.MassSpellDepth.value())) {
+                        pSpellSprite.vPosition = actor->pos - Vec3f(0, 0, actor->height * -0.8);
+                        pSpellSprite.spell_target_pid = Pid(OBJECT_Actor, actor->id);
+                        pSpellSprite.Create(0, 0, 0, 0);
+                        if (actor->DoesDmgTypeDoDamage(DAMAGE_LIGHT)) {
+                            actor->buffs[ACTOR_BUFF_SLOWED]
+                                .Apply(pParty->GetPlayingTime() + spell_duration, spell_mastery, spell_power, 0, -1);
+                            actor->attributes |= ACTOR_AGGRESSOR;
+                            spell_fx_renderer->sparklesOnActorAfterItCastsBuff(actor, Color());
+                        }
+                    }
+                    break;
+                }
+                case CampaignSpellEffect::DAMAGE_TARGET:
+                {
+                    pSpellSprite.spriteId = SpellSpriteMapping[campaignSpell->reusedSpell];
+                    initSpellSprite(&pSpellSprite, spell_level, spell_mastery, pCastSpell);
+                    pSpellSprite.vPosition = pParty->pos + Vec3f(0, 0, pParty->height / 3);
+                    pSpellSprite.uSectorID = pIndoor->GetSector(pSpellSprite.vPosition);
+                    pSpellSprite.spell_target_pid = spell_targeted_at;
+                    pSpellSprite.field_60_distance_related_prolly_lod = target_direction.uDistance;
+                    pSpellSprite.uFacing = target_direction.uYawAngle;
+                    if (pParty->bTurnBasedModeOn)
+                        pSpellSprite.uAttributes |= SPRITE_HALT_TURN_BASED;
+                    int spell_speed = pObjectTable->pObjects[pSpellSprite.uObjectDescID].uSpeed;
+                    pSpellSprite.Create(target_direction.uYawAngle, target_direction.uPitchAngle, spell_speed, pCastSpell->casterCharacterIndex + 1);
+                    break;
+                }
+                case CampaignSpellEffect::PARTY_DEFENSE:
+                {
+                    int spell_power = spell_level + 5;
+                    Duration spell_duration = partyBuffDuration(spell_mastery, spell_level);
+                    spell_fx_renderer->SetPartyBuffAnim(SPELL_EARTH_STONESKIN);
+                    pParty->pPartyBuffs[PARTY_BUFF_STONE_SKIN]
+                        .Apply(pParty->GetPlayingTime() + spell_duration, spell_mastery, spell_power, 0, -1);
+                    break;
+                }
+                case CampaignSpellEffect::PARTY_ATTACK:
+                {
+                    int spell_power = spell_level + 5;
+                    Duration spell_duration = partyBuffDuration(spell_mastery, spell_level);
+                    for (Character &character : pParty->pCharacters) {
+                        character.pCharacterBuffs[CHARACTER_BUFF_BLESS]
+                            .Apply(pParty->GetPlayingTime() + spell_duration, spell_mastery, spell_power, 0, -1);
+                    }
+                    spell_fx_renderer->SetPartyBuffAnim(SPELL_SPIRIT_BLESS);
+                    break;
+                }
+                case CampaignSpellEffect::REGENERATE_ALLY:
+                {
+                    int targetIndex = pCastSpell->targetCharacterIndex;
+                    spell_fx_renderer->SetPlayerBuffAnim(SPELL_BODY_REGENERATION, targetIndex);
+                    pParty->pCharacters[targetIndex].pCharacterBuffs[CHARACTER_BUFF_REGENERATION]
+                        .Apply(pParty->GetPlayingTime() + Duration::fromHours(spell_level), spell_mastery,
+                               regenerationPower(spell_mastery), 0, -1);
+                    break;
+                }
+                case CampaignSpellEffect::DAMAGE_AND_FEAR:
+                {
+                    if (!spell_targeted_at || spell_targeted_at.type() != OBJECT_Actor) {
+                        spellFailed(pCastSpell, LSTR_SPELL_FAILED);
+                        setSpellRecovery(pCastSpell, failureRecoveryTime);
+                        continue;
+                    }
+                    int monster_id = spell_targeted_at.id();
+                    pSpellSprite.spriteId = SpellSpriteMapping[campaignSpell->reusedSpell];
+                    initSpellSprite(&pSpellSprite, spell_level, spell_mastery, pCastSpell);
+                    pSpellSprite.vPosition = pActors[monster_id].pos - Vec3f(0, 0, pActors[monster_id].height * -0.8);
+                    pSpellSprite.uSectorID = pIndoor->GetSector(pSpellSprite.vPosition);
+                    pSpellSprite.spell_target_pid = spell_targeted_at;
+                    Actor::DamageMonsterFromParty(Pid(OBJECT_Sprite, pSpellSprite.Create(0, 0, 0, 0)), monster_id, Vec3f());
+                    if (pActors[monster_id].CanBeDamaged() && pActors[monster_id].DoesDmgTypeDoDamage(DAMAGE_SPIRIT)) {
+                        pActors[monster_id].buffs[ACTOR_BUFF_AFRAID]
+                            .Apply(pParty->GetPlayingTime() + fearDuration(spell_mastery, spell_level),
+                                   spell_mastery, 0, 0, -1);
+                    }
+                    break;
+                }
+                case CampaignSpellEffect::NONE:
+                    assert(false);
+                    break;
             }
         } else {
             switch (pCastSpell->uSpellID) {
@@ -534,29 +721,7 @@ void CastSpellInfoHelpers::castSpell() {
                         continue;
                     }
 
-                    Duration spell_duration;
-                    int spell_power;
-
-                    switch (spell_mastery) {
-                        case MASTERY_NOVICE:
-                            spell_duration = Duration::fromMinutes(3 * spell_level);
-                            spell_power = 2;
-                            break;
-                        case MASTERY_EXPERT:
-                            spell_duration = Duration::fromMinutes(5 * spell_level);
-                            spell_power = 2;
-                            break;
-                        case MASTERY_MASTER:
-                            spell_duration = Duration::fromMinutes(5 * spell_level);
-                            spell_power = 4;
-                            break;
-                        case MASTERY_GRANDMASTER:
-                            spell_duration = Duration::fromMinutes(5 * spell_level);
-                            spell_power = 8;
-                            break;
-                        default:
-                            assert(false);
-                    }
+                    auto [spell_duration, spell_power] = slowDurationAndPower(spell_mastery, spell_level);
                     // v721 = 836 * spell_targeted_at.id();
                     int monster_id = spell_targeted_at.id();
                     if (pActors[monster_id].DoesDmgTypeDoDamage(DAMAGE_EARTH)) {
@@ -691,23 +856,7 @@ void CastSpellInfoHelpers::castSpell() {
 
                 case SPELL_BODY_REGENERATION:
                 {
-                    int spell_power;
-                    switch (spell_mastery) {
-                        default:
-                            assert(false);
-                        case MASTERY_NOVICE:
-                            spell_power = 1;
-                            break;
-                        case MASTERY_EXPERT:
-                            spell_power = 1;
-                            break;
-                        case MASTERY_MASTER:
-                            spell_power = 3;
-                            break;
-                        case MASTERY_GRANDMASTER:
-                            spell_power = 10;
-                            break;
-                    }
+                    int spell_power = regenerationPower(spell_mastery);
                     spell_fx_renderer->SetPlayerBuffAnim(pCastSpell->uSpellID, pCastSpell->targetCharacterIndex);
                     pParty->pCharacters[pCastSpell->targetCharacterIndex].pCharacterBuffs[CHARACTER_BUFF_REGENERATION]
                         .Apply(pParty->GetPlayingTime() + Duration::fromHours(spell_level), spell_mastery, spell_power, 0, -1);
@@ -790,23 +939,7 @@ void CastSpellInfoHelpers::castSpell() {
 
                 case SPELL_SPIRIT_BLESS:
                 {
-                    Duration spell_duration;
-
-                    switch (spell_mastery) {
-                        case MASTERY_NOVICE:
-                        case MASTERY_EXPERT:
-                            spell_duration = Duration::fromHours(1) + Duration::fromMinutes(5 * spell_level);
-                            break;
-                        case MASTERY_MASTER:
-                            spell_duration = Duration::fromHours(1) + Duration::fromMinutes(15 * spell_level);
-                            break;
-                        case MASTERY_GRANDMASTER:
-                            spell_duration = Duration::fromHours(spell_level + 1);
-                            break;
-                        default:
-                            assert(false);
-                    }
-
+                    Duration spell_duration = partyBuffDuration(spell_mastery, spell_level);
                     int spell_power = spell_level + 5;
                     if (spell_mastery == MASTERY_NOVICE) {
                         spell_fx_renderer->SetPlayerBuffAnim(pCastSpell->uSpellID, pCastSpell->targetCharacterIndex);
@@ -851,22 +984,7 @@ void CastSpellInfoHelpers::castSpell() {
                 case SPELL_EARTH_STONESKIN:
                 case SPELL_SPIRIT_HEROISM:
                 {
-                    Duration spell_duration;
-
-                    switch (spell_mastery) {
-                        case MASTERY_NOVICE: // MM6 only
-                        case MASTERY_EXPERT:
-                            spell_duration = Duration::fromHours(1) + Duration::fromMinutes(5 * spell_level);
-                            break;
-                        case MASTERY_MASTER:
-                            spell_duration = Duration::fromHours(1) + Duration::fromMinutes(15 * spell_level);
-                            break;
-                        case MASTERY_GRANDMASTER:
-                            spell_duration = Duration::fromHours(spell_level + 1);
-                            break;
-                        default:
-                            assert(false);
-                    }
+                    Duration spell_duration = partyBuffDuration(spell_mastery, spell_level);
 
                     int spell_power;
                     PartyBuff buff;
@@ -1990,20 +2108,7 @@ void CastSpellInfoHelpers::castSpell() {
 
                 case SPELL_MIND_MASS_FEAR:
                 {
-                    Duration spell_duration;
-
-                    switch (spell_mastery) {
-                        case MASTERY_NOVICE: // MM6 only
-                        case MASTERY_EXPERT: // MM6 only
-                        case MASTERY_MASTER:
-                            spell_duration = Duration::fromMinutes(3 * spell_level);
-                            break;
-                        case MASTERY_GRANDMASTER:
-                            spell_duration = Duration::fromMinutes(5 * spell_level);
-                            break;
-                        default:
-                            assert(false);
-                    }
+                    Duration spell_duration = fearDuration(spell_mastery, spell_level);
 
                     // ++pSpellSprite.uType;
                     pSpellSprite.spriteId = SPRITE_SPELL_MIND_MASS_FEAR_1;
@@ -2138,23 +2243,7 @@ void CastSpellInfoHelpers::castSpell() {
 
                 case SPELL_BODY_FIRST_AID:
                 {
-                    int heal_amount;
-                    switch (spell_mastery) {
-                        case MASTERY_NOVICE:
-                            heal_amount = 2 * spell_level + 5;
-                            break;
-                        case MASTERY_EXPERT:
-                            heal_amount = 3 * spell_level + 5;
-                            break;
-                        case MASTERY_MASTER:
-                            heal_amount = 4 * spell_level + 5;
-                            break;
-                        case MASTERY_GRANDMASTER:
-                            heal_amount = 5 * spell_level + 5;
-                            break;
-                        default:
-                            assert(false);
-                    }
+                    int heal_amount = firstAidHealAmount(spell_mastery, spell_level);
                     if (!pCastSpell->targetPid) {
                         pParty->pCharacters[pCastSpell->targetCharacterIndex].Heal(heal_amount);
                         spell_fx_renderer->SetPlayerBuffAnim(pCastSpell->uSpellID, pCastSpell->targetCharacterIndex);
@@ -2900,7 +2989,17 @@ void pushSpellOrRangedAttack(SpellId spell,
     CombinedSkillValue checkSkill = skill_value;
     assert(casterIndex >= 0 && casterIndex < pParty->pCharacters.size());
     Character *character = &pParty->pCharacters[casterIndex];
-    if (!(flags & ON_CAST_TargetIsParty)) {
+    std::optional<CampaignSpellRules> campaignSpell = campaignRules().spellRules(spell);
+    if (!(flags & ON_CAST_TargetIsParty) && campaignSpell) {
+        if (campaignSpell->target == CampaignSpellTarget::CHARACTER) {
+            flags |= ON_CAST_TargetedCharacter;
+        } else if (campaignSpell->target == CampaignSpellTarget::ACTOR &&
+                   !(flags & (ON_CAST_CastViaQuickSpell | ON_CAST_CastViaWand))) {
+            flags |= ON_CAST_TargetedActor;
+        }
+    }
+
+    if (!(flags & ON_CAST_TargetIsParty) && !campaignSpell) {
         switch (spell) {
             case SPELL_SPIRIT_FATE:
             case SPELL_BODY_FIRST_AID:

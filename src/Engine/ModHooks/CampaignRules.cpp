@@ -32,6 +32,14 @@ class Mm7CampaignRules final : public CampaignRules {
     virtual const CampaignClassRules *classRules(Class) const override {
         return nullptr;
     }
+
+    virtual std::optional<CampaignSpellRules> spellRules(SpellId) const override {
+        return std::nullopt;
+    }
+
+    virtual std::span<const SpellId> spellbookSpells(MagicSchool) const override {
+        return {};
+    }
 };
 
 } // namespace
