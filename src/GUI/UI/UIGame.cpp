@@ -636,8 +636,14 @@ void GameUI_OnPlayerPortraitLeftClick(int uPlayerID) {
     }
 }
 
+static bool isFullscreenGameplay() {
+    return render->isFullscreenHud() && current_screen_type == SCREEN_GAME;
+}
+
 //----- (0041AD6E) --------------------------------------------------------
 void GameUI_DrawRightPanelItems() {
+    if (isFullscreenGameplay())
+        return;
     if (bookFlashTimer > pParty->GetPlayingTime())
         bookFlashTimer = {};
 
@@ -677,6 +683,9 @@ static std::string toCompactString(int value) {
 
 //----- (0041AEBB) --------------------------------------------------------
 void GameUI_DrawFoodAndGold() {
+    if (isFullscreenGameplay())
+        return;
+
     int text_y;
 
     if (uGameState != GAME_STATE_FINAL_WINDOW) {
@@ -691,6 +700,9 @@ void GameUI_DrawFoodAndGold() {
 
 //----- (0041B0C9) --------------------------------------------------------
 void GameUI_DrawLifeManaBars() {
+    if (isFullscreenGameplay())
+        return;
+
     bool party5 = pParty->pCharacters.size() > 4;
     for (int i = 0; i < pParty->pCharacters.size(); ++i) {
         if (pParty->pCharacters[i].health > 0) {
@@ -772,7 +784,8 @@ void GameUI_WritePointedObjectStatusString() {
     pX = mousePos.x;
     pY = mousePos.y;
     Sizei renDims = render->GetRenderDimensions();
-    if (pX < 0 || pX > renDims.w - 1 || pY < 0 || pY > renDims.h - 1)
+    Recti logical = render->logicalRect();
+    if (!logical.contains(Pointi(pX, pY)))
         return;
 
     auto shouldMirror = [&](GUIWindow *pWindow) -> bool {
@@ -786,9 +799,10 @@ void GameUI_WritePointedObjectStatusString() {
     };
 
     if (current_screen_type == SCREEN_GAME) {
-        if (pX <= (renDims.w - 1) * 0.73125 &&
-            pY <= (renDims.h - 1) * 0.73125) {
-            if (!pClassicPageRect.contains(Pointi(pX, pY))) {
+        bool fullscreenWorld = render->isFullscreenHud();
+        bool inClassicWorldBounds = !fullscreenWorld && pX <= (renDims.w - 1) * 0.73125 && pY <= (renDims.h - 1) * 0.73125;
+        if (fullscreenWorld || inClassicWorldBounds) {
+            if (!fullscreenWorld && !pClassicPageRect.contains(Pointi(pX, pY))) {
                 if (uLastPointedObjectID)
                     engine->_statusBar->clearPermanent();
                 uLastPointedObjectID = Pid();
@@ -1070,6 +1084,9 @@ void GameUI_WritePointedObjectStatusString() {
 
 //----- (0044158F) --------------------------------------------------------
 void GameUI_DrawCharacterSelectionFrame() {
+    if (isFullscreenGameplay())
+        return;
+
     if (pParty->hasActiveCharacter())
         render->DrawQuad2D(game_ui_player_selection_frame,
             {playerPortraitX(pParty->activeCharacterIndex()) - 9, 380});
@@ -1077,6 +1094,9 @@ void GameUI_DrawCharacterSelectionFrame() {
 
 //----- (0044162D) --------------------------------------------------------
 void GameUI_DrawPartySpells() {
+    if (isFullscreenGameplay())
+        return;
+
     for (int i = 0; i < spellBuffsAtRightPanel.size(); ++i) {
         if (pParty->pPartyBuffs[spellBuffsAtRightPanel[i]].Active()) {
             std::shared_ptr<GraphicsImage> icon = party_buff_icons[i];
@@ -1126,9 +1146,10 @@ void GameUI_DrawPartySpells() {
 
 //----- (004921C1) --------------------------------------------------------
 void GameUI_DrawPortraits() {
-    std::shared_ptr<GraphicsImage> pPortrait;
+    if (isFullscreenGameplay())
+        return;
 
-    pParty->updateDelayedReaction();
+    std::shared_ptr<GraphicsImage> pPortrait;
 
     for (int i = 0; i < pParty->pCharacters.size(); ++i) {
         Character *pPlayer = &pParty->pCharacters[i];
@@ -1206,6 +1227,9 @@ void GameUI_DrawPortraits() {
 
 //----- (00441498) --------------------------------------------------------
 void GameUI_DrawTorchlightAndWizardEye() {
+    if (isFullscreenGameplay())
+        return;
+
     if (current_screen_type == SCREEN_GAME ||
         current_screen_type == SCREEN_MENU ||
         current_screen_type == SCREEN_OPTIONS ||
@@ -1227,6 +1251,9 @@ void GameUI_DrawTorchlightAndWizardEye() {
 
 //----- (00491F87) --------------------------------------------------------
 void GameUI_DrawHiredNPCs() {
+    if (isFullscreenGameplay())
+        return;
+
     signed int uFrameID;
 
     if (!isHirelingsBlockedOnMap(engine->_currentLoadedMapId)) {

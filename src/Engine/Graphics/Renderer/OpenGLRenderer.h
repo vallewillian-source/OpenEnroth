@@ -45,6 +45,10 @@ class OpenGLRenderer : public BaseRenderer {
     virtual void RasterLine2D(Pointi a, Pointi b, Color acolor, Color bcolor) override;
 
     virtual void BeginScene3D() override;
+    virtual void BeginPausedScene3D() override;
+    virtual void BeginWorldOverlay() override;
+    virtual void EndWorldOverlay() override;
+    virtual void ClearHudLayers() override;
 
     virtual void DrawProjectile(float srcX, float srcY, float a3, float a4,
                                 float dstX, float dstY, float a7, float a8,
@@ -125,10 +129,52 @@ class OpenGLRenderer : public BaseRenderer {
     void _set_ortho_projection(bool gameviewport = false);
     void _set_ortho_modelview();
 
+    /**
+     * Draws the interface layer over the window.
+     *
+     * @param targetRect                Destination rectangle in window pixels.
+     */
     void drawInterfaceLayer(const Recti &targetRect);
+
+    /**
+     * Draws a texture over the window with premultiplied alpha blending.
+     *
+     * @param texture                   Texture to draw.
+     * @param textureSize               Size of the texture in pixels.
+     * @param srcRect                   Source rectangle in texture pixels.
+     * @param targetRect                Destination rectangle in window pixels.
+     */
+    void drawTextureLayer(GLuint texture, Sizei textureSize, const Rectf &srcRect, const Recti &targetRect);
+
+    /**
+     * Dims the whole window over the already blitted world.
+     *
+     * @param alpha                     Opacity of the black overlay.
+     */
+    void drawDarkOverlay(float alpha);
+
+    /**
+     * @return                          Size of the interface layer in its own pixels.
+     */
+    Sizei interfaceLayerSize() const;
+
+    /**
+     * @return                          Source rectangle of the classic interface core in interface layer pixels.
+     */
+    Rectf classicInterfaceSource() const;
+
+    /**
+     * @return                          Source rectangle of the logical area shown across the window in interface layer pixels.
+     */
+    Rectf fullscreenInterfaceSource() const;
 
     Recti clipRect;
     bool _sceneTargetActive = false;
+    bool _sceneBegunThisFrame = false;
+    bool _pausedWorld = false;
+    bool _lastFrameSceneBegun = false;
+    bool _lastFramePausedWorld = false;
+    bool _panelsLayerUsed = false;
 
     OpenGLShader terrainshader;
     OpenGLShader outbuildshader;

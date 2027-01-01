@@ -225,6 +225,7 @@ void Io::Mouse::UI_OnMouseLeftClick(bool isDoubleClick) {
     Pointi mousePos = this->position();
     int x = mousePos.x;
     int y = mousePos.y;
+    bool fullscreenGameplay = render->isFullscreenHud() && current_screen_type == SCREEN_GAME;
 
     if (GetCurrentMenuID() != MENU_NONE || current_screen_type != SCREEN_GAME ||
         !keyboardInputHandler->IsStealingToggled() || !pViewport.contains(Pointi(x, y))) {
@@ -232,9 +233,18 @@ void Io::Mouse::UI_OnMouseLeftClick(bool isDoubleClick) {
         std::list<GUIWindow*> *checkWindowList = &lWindowList;
         if (pGUIWindow_CastTargetedSpell)
             checkWindowList = &targetedSpellUI; // Block regular UI if targeted spell casting is active.
+        bool targetedSpellWorld = pGUIWindow_CastTargetedSpell && render->isFullscreenHud() && pViewport.contains(mousePos);
         for (GUIWindow *win : *checkWindowList) {
-            if (win->Contains(x, y)) {
+            if (win->Contains(x, y) || (targetedSpellWorld && win == pGUIWindow_CastTargetedSpell.get())) {
+                bool fullscreenTargetedSpell = fullscreenGameplay && pGUIWindow_CastTargetedSpell && win == pGUIWindow_CastTargetedSpell.get();
                 for (GUIButton *control : win->vButtons) {
+                    if (fullscreenGameplay && win == pPrimaryWindow.get() && control->id != "Game_Viewport")
+                        continue; // Old HUD controls are hidden in fullscreen gameplay.
+                    if (fullscreenTargetedSpell && control->uButtonType == BUTTON_TYPE_CHARACTER)
+                        continue; // Portraits are not drawn in fullscreen gameplay.
+                    if (fullscreenTargetedSpell && control->uButtonType == BUTTON_TYPE_NORMAL &&
+                        (control->msg == UIMSG_CastSpell_Hireling || control->msg == UIMSG_ScrollNPCPanel))
+                        continue; // Hireling controls are not drawn in fullscreen gameplay.
                     if (control->uButtonType == BUTTON_TYPE_NORMAL) {
                         if (control->Contains(x, y)) {
                             control->field_2C_is_pushed = true;
@@ -268,6 +278,11 @@ void Io::Mouse::UI_OnMouseLeftClick(bool isDoubleClick) {
                 // prevent hidden buttons being pressed
                 break;
             }
+        }
+        if (!pGUIWindow_CastTargetedSpell && fullscreenGameplay &&
+            GetCurrentMenuID() == MENU_NONE && pViewport.contains(mousePos)) {
+            engine->_messageQueue->clear();
+            engine->_messageQueue->addMessageCurrentFrame(UIMSG_MouseLeftClickInGame, 0, 0);
         }
         return;
     }

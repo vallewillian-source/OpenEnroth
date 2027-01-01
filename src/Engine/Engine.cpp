@@ -154,6 +154,31 @@ void Engine::drawWorld() {
     engine->SetSaturateFaces(pParty->checkPartyPerceptionAgainstCurrentMap());
     updateCamera();
 
+    if (render->isFullscreenHud()) {
+        if (pMovie_Track || PauseGameDrawing()) {
+            render->BeginPausedScene3D();
+            return;
+        }
+
+        render->BeginScene3D();
+        if (uCurrentlyLoadedLevelType == LEVEL_INDOOR) {
+            pIndoor->Draw();
+        } else {
+            assert(uCurrentlyLoadedLevelType == LEVEL_OUTDOOR);
+            pOutdoor->Draw();
+        }
+
+        decal_builder->DrawBloodsplats();
+        render->DoRenderBillboards_D3D();
+        draw_debug_outlines();
+        spell_fx_renderer->RenderSpecialEffects();
+        render->BeginWorldOverlay();
+        if (current_screen_type == SCREEN_GAME && uCurrentlyLoadedLevelType == LEVEL_OUTDOOR)
+            pWeather->Draw();
+        render->EndWorldOverlay();
+        return;
+    }
+
     if (!pMovie_Track) {
         render->BeginScene3D();
 
@@ -203,25 +228,32 @@ void Engine::Draw() {
 
 void Engine::DrawGUI() {
     render->ResetUIClipRect();
+    pParty->updateDelayedReaction();
 
-    GameUI_DrawRightPanelFrames();
-    _statusBar->draw();
+    bool fullscreenGameplay = render->isFullscreenHud() && current_screen_type == SCREEN_GAME;
 
-    if (!pMovie_Track && uGameState != GAME_STATE_CHANGE_LOCATION) // ! pVideoPlayer->pSmackerMovie)
-        GameUI_DrawMinimap(Recti(488, 16, 137, 117), viewparams->uMinimapZoom);
+    if (fullscreenGameplay) {
+        _statusBar->drawText();
+    } else {
+        GameUI_DrawRightPanelFrames();
+        _statusBar->draw();
 
-    GameUI_DrawPartySpells();
-    GameUI_DrawHiredNPCs();
+        if (!pMovie_Track && uGameState != GAME_STATE_CHANGE_LOCATION) // ! pVideoPlayer->pSmackerMovie)
+            GameUI_DrawMinimap(Recti(488, 16, 137, 117), viewparams->uMinimapZoom);
 
-    GameUI_DrawPortraits();
-    GameUI_DrawLifeManaBars();
-    GameUI_DrawCharacterSelectionFrame();
-    if (_44100D_should_alter_right_panel()) GameUI_DrawRightPanel();
+        GameUI_DrawPartySpells();
+        GameUI_DrawHiredNPCs();
 
-    if (!pMovie_Track) {
-        spell_fx_renderer->DrawPlayerBuffAnims();
-        turnBasedOverlay.draw();
-        GameUI_DrawTorchlightAndWizardEye();
+        GameUI_DrawPortraits();
+        GameUI_DrawLifeManaBars();
+        GameUI_DrawCharacterSelectionFrame();
+        if (_44100D_should_alter_right_panel()) GameUI_DrawRightPanel();
+
+        if (!pMovie_Track) {
+            spell_fx_renderer->DrawPlayerBuffAnims();
+            turnBasedOverlay.draw();
+            GameUI_DrawTorchlightAndWizardEye();
+        }
     }
 
     // TODO(captainurist): function-local statics, move the FPS counter state into Engine.
@@ -231,7 +263,7 @@ void Engine::DrawGUI() {
     static unsigned last_frame_time = platform->tickCount();
     static unsigned framerate_time_elapsed = 0;
 
-    if (current_screen_type == SCREEN_GAME &&
+    if (!render->isFullscreenHud() && current_screen_type == SCREEN_GAME &&
         uCurrentlyLoadedLevelType == LEVEL_OUTDOOR)
         pWeather->Draw(); // Ritor1: my include
 

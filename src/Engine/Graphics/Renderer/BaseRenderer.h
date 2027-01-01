@@ -20,6 +20,9 @@ class BaseRenderer : public Renderer {
     virtual void Initialize() override;
 
     virtual void BeginScene3D() override;
+    virtual void BeginPausedScene3D() override;
+    virtual void BeginWorldOverlay() override;
+    virtual void EndWorldOverlay() override;
 
     virtual void TransformBillboards() override;
     virtual bool AddBillboardIfVisible(Ptr<GraphicsImage> sprite, int palette, const Vec3f& pos, const Vec2f& scale, BillboardFlags flags, Pid id, int sector = 0) override;
@@ -37,6 +40,9 @@ class BaseRenderer : public Renderer {
     virtual Sizei GetPresentDimensions() override;
     virtual Pointi MapToRender(Pointi position) override;
     virtual Pointi MapToPresent(Pointi position) override;
+    virtual bool isFullscreenHud() const override;
+    virtual Recti logicalRect() const override;
+    virtual void ClearHudLayers() override;
 
  protected:
     RenderBillboardD3D *nextBillboard();

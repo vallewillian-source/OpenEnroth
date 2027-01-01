@@ -14,6 +14,12 @@ class StatusBar {
 
     const std::string &get();
     void draw();
+
+    /**
+     * Draws only the status text, without the status bar background.
+     */
+    void drawText();
+
     void drawForced(std::string_view str, Color color);
     void update();
     void clearAll();
