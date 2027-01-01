@@ -1,8 +1,11 @@
 #include "Engine/Objects/Actor.h"
 
 #include <algorithm>
+#include <array>
 #include <deque>
+#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -17,6 +20,7 @@
 #include "Engine/Graphics/Sprites.h"
 #include "Engine/Graphics/Vis.h"
 #include "Engine/Localization.h"
+#include "Engine/ModHooks/CampaignRules.h"
 #include "Engine/Objects/NPC.h"
 #include "Engine/Tables/ObjectTable.h"
 #include "Engine/Tables/MonsterTable.h"
@@ -2058,10 +2062,11 @@ void Actor::_SelectTarget(unsigned int uActorID, Pid *OutTargetPID,
             } else {
                 v15 = _4DF380_hostilityRanges[HOSTILITY_LONG];
             }
+            double noticeRange = campaignRules().enemyNoticeDistance(v15, thisActor->ActorHostile());
             unsigned v16 = std::abs(thisActor->pos.x - pParty->pos.x);
             unsigned v28 = std::abs(thisActor->pos.y - pParty->pos.y);
             unsigned v17 = std::abs(thisActor->pos.z - pParty->pos.z);
-            if (v16 <= v15 && v28 <= v15 && v17 <= v15 && (v16 * v16 + v28 * v28 + v17 * v17 < lowestRadius))
+            if (v16 <= noticeRange && v28 <= noticeRange && v17 <= noticeRange && (v16 * v16 + v28 * v28 + v17 * v17 < lowestRadius))
                 *OutTargetPID = Pid(OBJECT_Character, 0);
         }
     }
@@ -2894,7 +2899,13 @@ int Actor::DamageMonsterFromParty(Pid a1, unsigned int uActorID_Monster, const V
     pMonster = &pActors[uActorID_Monster];
     if (pMonster->IsNotAlive()) return 0;
 
+    CampaignStealthMember attacker{character->classType, character->getActualSkillValue(SKILL_CAMPAIGN_STEALTH).level(), character->CanAct()};
+    bool targetAlreadyNoticed = pMonster->ActorHostile();
+    bool stealthAttack = campaignRules().isStealthAttack(attacker, targetAlreadyNoticed);
+    campaignRules().breakStealth();
     pMonster->attributes |= ACTOR_NEARBY | ACTOR_ACTIVE;
+    if (stealthAttack)
+        pMonster->attributes |= ACTOR_HOSTILE;
     if (pMonster->aiState == Fleeing) pMonster->attributes |= ACTOR_FLEEING;
     bool hit_will_stun = false, hit_will_paralyze = false, hit_will_halve_armor = false;
     if (!projectileSprite) {
@@ -3062,11 +3073,13 @@ int Actor::DamageMonsterFromParty(Pid a1, unsigned int uActorID_Monster, const V
             }
         }
     }
-    pMonster->hp -= uDamageAmount;
     if (uDamageAmount == 0 && !hit_will_stun) {
         character->playReaction(SPEECH_ATTACK_MISS);
         return 0;
     }
+    if (stealthAttack && uDamageAmount > 0)
+        uDamageAmount = campaignRules().applyStealthAttackBonus(uDamageAmount);
+    pMonster->hp -= uDamageAmount;
     if (pMonster->hp > 0) {
         Actor::AI_Pain(uActorID_Monster, a1, 0);
         Actor::AggroSurroundingPeasants(uActorID_Monster, 1);
@@ -3121,6 +3134,11 @@ int Actor::DamageMonsterFromParty(Pid a1, unsigned int uActorID_Monster, const V
     if (supertypeForMonsterId(pMonster->monsterInfo.id) != MONSTER_SUPERTYPE_TREANT)
         pMonster->velocity = 50 * knockbackValue * pVelocity;
     Actor::AddOnDamageOverlay(uActorID_Monster, 1, v61);
+
+    if (stealthAttack && uDamageAmount > 0) {
+        if (std::string_view message = campaignRules().stealthAttackMessage(); !message.empty())
+            engine->_statusBar->setEvent(message);
+    }
 
     return uDamageAmount;
 }
@@ -3737,13 +3755,14 @@ static void makeActorAIListODM() {
         if (distance < 0)
             distance = 0;
 
-        if (distance < 5632) {
+        bool alreadyNoticed = actor.ActorHostile();
+        if (distance < campaignRules().enemyNoticeDistance(5632, alreadyNoticed)) {
             actor.ResetHostile();
             if (actor.ActorEnemy() || actor.GetActorsRelation(0) != HOSTILITY_FRIENDLY) {
                 actor.attributes |= ACTOR_HOSTILE;
-                if (distance < 5120)
+                if (distance < campaignRules().enemyNoticeDistance(5120, alreadyNoticed))
                     pParty->SetYellowAlert();
-                if (distance < 307)
+                if (distance < campaignRules().enemyNoticeDistance(307, alreadyNoticed))
                     pParty->SetRedAlert();
             }
             actor.attributes |= ACTOR_ACTIVE;
@@ -3792,13 +3811,14 @@ static void makeActorAIListBLV() {
             distance = 0;
 
         // actor is in range
-        if (distance < 10240) {
+        bool alreadyNoticed = actor.ActorHostile();
+        if (distance < campaignRules().enemyNoticeDistance(10240, alreadyNoticed)) {
             actor.ResetHostile();
             if (actor.ActorEnemy() || actor.GetActorsRelation(0) != HOSTILITY_FRIENDLY) {
                 actor.attributes |= ACTOR_HOSTILE;
-                if (!(pParty->GetRedAlert()) && (double)distance < meleeRange)
+                if (!(pParty->GetRedAlert()) && (double)distance < campaignRules().enemyNoticeDistance(meleeRange, alreadyNoticed))
                     pParty->SetRedAlert();
-                if (!(pParty->GetYellowAlert()) && distance < 5120)
+                if (!(pParty->GetYellowAlert()) && distance < campaignRules().enemyNoticeDistance(5120, alreadyNoticed))
                     pParty->SetYellowAlert();
             }
             activeActorsDistances.push_back({actor.id, distance});
@@ -3855,6 +3875,13 @@ static void makeActorAIListBLV() {
 }
 
 void Actor::makeActorAIList() {
+    std::array<CampaignStealthMember, PartyMembers::CAPACITY> stealthParty;
+    for (int i = 0; i < pParty->pCharacters.size(); ++i) {
+        const Character &character = pParty->pCharacters[i];
+        stealthParty[i] = {character.classType, character.getActualSkillValue(SKILL_CAMPAIGN_STEALTH).level(), character.CanAct()};
+    }
+    campaignRules().updateStealth(std::span(stealthParty).first(pParty->pCharacters.size()), pParty->pos,
+                                  gameTimer->dt().realtimeSecondsFloat(), pParty->walkSpeed * fWalkSpeedMultiplier);
     if (uCurrentlyLoadedLevelType == LEVEL_OUTDOOR) {
         makeActorAIListODM();
     } else {
@@ -3918,7 +3945,8 @@ bool Detect_Between_Objects(Pid uObjID, Pid uObj2ID) {
     float dist_z = pos2.z - pos1.z;
     float dist_3d = sqrt(dist_x * dist_x + dist_y * dist_y + dist_z * dist_z);
     // range check
-    if (dist_3d > 5120) return 0;
+    double noticeRange = uObj2ID.type() == OBJECT_Character ? campaignRules().enemyNoticeDistance(5120, false) : 5120.0;
+    if (dist_3d > noticeRange) return 0;
 
     // if in range always detected outdoors
     if (uCurrentlyLoadedLevelType == LEVEL_OUTDOOR) return 1;

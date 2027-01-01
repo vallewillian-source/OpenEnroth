@@ -1,6 +1,7 @@
 #include "CampaignRules.h"
 
 #include <span>
+#include <string_view>
 
 namespace {
 
@@ -32,6 +33,26 @@ class Mm7CampaignRules final : public CampaignRules {
     virtual const CampaignClassRules *classRules(Class) const override {
         return nullptr;
     }
+
+    virtual void updateStealth(std::span<const CampaignStealthMember>, Vec3f, float, float) const override {}
+
+    virtual double enemyNoticeDistance(double distance, bool) const override {
+        return distance;
+    }
+
+    virtual bool isStealthAttack(const CampaignStealthMember &, bool) const override {
+        return false;
+    }
+
+    virtual int applyStealthAttackBonus(int damage) const override {
+        return damage;
+    }
+
+    virtual std::string_view stealthAttackMessage() const override {
+        return {};
+    }
+
+    virtual void breakStealth() const override {}
 };
 
 } // namespace

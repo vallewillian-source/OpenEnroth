@@ -107,6 +107,9 @@ class Actor {
     inline bool ActorNearby() const {
         return attributes & ACTOR_NEARBY;
     }
+    inline bool ActorHostile() const {
+        return attributes & ACTOR_HOSTILE;
+    }
 
     static void _SelectTarget(unsigned int uActorID, Pid *OutTargetPID,
                               bool can_target_party);
