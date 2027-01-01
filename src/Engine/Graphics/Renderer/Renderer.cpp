@@ -25,6 +25,10 @@ Renderer::~Renderer() {
     assert(!_solidFillTexture);
 }
 
+void Renderer::setStaticModelSource(StaticModelSource *source) {
+    staticModelSource = source;
+}
+
 void Renderer::DrawQuad2D(Ptr<GraphicsImage> texture, const Recti &srcRect, Pointi dstPoint, Color color) {
     Recti dstRect(dstPoint.x, dstPoint.y, srcRect.w, srcRect.h);
     DrawQuad2D(texture, srcRect, dstRect, color);

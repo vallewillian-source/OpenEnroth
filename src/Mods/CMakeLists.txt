@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.27 FATAL_ERROR)
 
 add_subdirectory(AssetPacks)
+add_subdirectory(Models)
 
 set(MODS_SOURCES
         ModManifest.cpp
@@ -23,7 +24,8 @@ target_link_libraries(mods
         library_filesystem_interface
         library_logger
         engine_mod_hooks
-        mods_assetpacks)
+        mods_assetpacks
+        mods_models)
 
 if(OE_BUILD_TESTS)
     set(TEST_MODS_SOURCES

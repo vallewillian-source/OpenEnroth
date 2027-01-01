@@ -80,6 +80,26 @@ static GLuint sceneFramebuffer = 0;
 static GLuint sceneFramebufferTextures[2] = {0, 0};
 static bool OpenGLES = false;
 
+static SunLightUniform outdoorSunUniforms() {
+    float ambient = pParty->uCurrentMinute + pParty->uCurrentHour * 60.0f; // 0 - > 1439
+    ambient = 0.15 + (sinf(((ambient - 360.0f) * 2 * M_PI) / 1440) + 1) * 0.27f;
+    float diffuseon = pWeather->bNight ? 0.0f : 1.0f;
+
+    SunLightUniform sun;
+    sun.direction = pOutdoor->vSunlight;
+    sun.ambient = Colorf(ambient, ambient, ambient);
+    sun.diffuse = Colorf(diffuseon * (ambient + 0.3f), diffuseon * (ambient + 0.3f), diffuseon * (ambient + 0.3f));
+    sun.specular = Colorf(diffuseon * 0.35f * ambient, diffuseon * 0.28f * ambient, 0.0f);
+
+    if (pParty->armageddon_timer) {
+        sun.ambient = Colorf(1.0f, 0.0f, 0.0f);
+        sun.diffuse = Colorf(1.0f, 0.0f, 0.0f);
+        sun.specular = Colorf(0.0f, 0.0f, 0.0f);
+    }
+    return sun;
+}
+
+
 namespace detail_gl_error {
 MM_DEFINE_ENUM_SERIALIZATION_FUNCTIONS(GLenum, CASE_SENSITIVE, {
     { GL_INVALID_OPERATION, "INVALID_OPERATION" },
@@ -2750,20 +2770,7 @@ void OpenGLRenderer::DrawOutdoorBuildings() {
     uniforms.flowtimerms = animTimer->time().realtimeMilliseconds();
 
     // sun lighting stuff
-    float ambient = pParty->uCurrentMinute + pParty->uCurrentHour * 60.0f; // 0 - > 1439
-    ambient = 0.15 + (sinf(((ambient - 360.0f) * 2 * M_PI) / 1440) + 1) * 0.27f;
-    float diffuseon = pWeather->bNight ? 0.0f : 1.0f;
-
-    uniforms.sun.direction = pOutdoor->vSunlight;
-    uniforms.sun.ambient = Colorf(ambient, ambient, ambient);
-    uniforms.sun.diffuse = Colorf(diffuseon * (ambient + 0.3f), diffuseon * (ambient + 0.3f), diffuseon * (ambient + 0.3f));
-    uniforms.sun.specular = Colorf(diffuseon * 0.35f * ambient, diffuseon * 0.28f * ambient, 0.0f);
-
-    if (pParty->armageddon_timer) {
-        uniforms.sun.ambient = Colorf(1.0f, 0.0f, 0.0f);
-        uniforms.sun.diffuse = Colorf(1.0f, 0.0f, 0.0f);
-        uniforms.sun.specular = Colorf(0.0f, 0.0f, 0.0f);
-    }
+    uniforms.sun = outdoorSunUniforms();
 
     // TODO(pskelton): this should be a separate function
     // rest of lights stacking
@@ -2900,6 +2907,16 @@ void OpenGLRenderer::DrawOutdoorBuildings() {
 
 
     ///////////////// shader end
+}
+
+void OpenGLRenderer::DrawStaticModels() {
+    if (!staticModelSource)
+        return;
+
+    _set_3d_projection_matrix();
+    _set_3d_modelview_matrix();
+
+    _staticModels.draw(staticModelSource, projmat, viewmat, outdoorSunUniforms(), fog, gamma);
 }
 
 void OpenGLRenderer::DrawIndoorFaces() {
@@ -3593,6 +3610,7 @@ bool OpenGLRenderer::ReloadShaders() {
 
     ReleaseTerrain();
     ReleaseBSP();
+    _staticModels.release();
 
     _textBuffer.reset();
     _textVertices.clear();
@@ -3627,7 +3645,8 @@ bool OpenGLRenderer::ReloadShaders() {
         {&twodshader,       "gltwodshader",     "2D"},
         {&billbshader,      "glbillbshader",    "Billboards"},
         {&decalshader,      "gldecalshader",    "Decals"},
-        {&forcepershader,   "glforcepershader", "Forced perspective"}
+        {&forcepershader,   "glforcepershader", "Forced perspective"},
+        {&_staticModels.shader(), "glmodel",    "Static models"}
     };
 
     SubFileSystem shadersFs("shaders", dfs);

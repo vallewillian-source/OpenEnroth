@@ -6,7 +6,8 @@ Documentation for the mod foundation of the OpenEnroth fork at `vallewillian-sou
 
 - All mod code lives in `src/Mods/`. The engine only knows the small interfaces in `src/Engine/ModHooks/`.
 - Packages live under `~/.openenroth/mods/<id>/`, each with a `mod.json` manifest.
-- The first module is `AssetPacks` in `src/Mods/AssetPacks/`. It replaces world textures from `bitmaps.lod` with PNG files of the same size.
+- `AssetPacks` in `src/Mods/AssetPacks/` replaces world textures from `bitmaps.lod` with PNG files of the same size.
+- `Models` in `src/Mods/Models/` draws static 3D models from `models/` on outdoor maps, listed by a package `models.json`.
 - The example package is `docs/mods/examples/example-texture/`. It replaces `hhm3ch` with generated art.
 - With every module disabled, which is the default, the `mods` folder is not read and no hook is installed.
 - Only MM7 data has been checked. MM6 and MM8 are not verified.

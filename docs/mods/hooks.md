@@ -25,6 +25,27 @@ Contract:
 - `ResourceManager::bitmap()` calls the hook only after reading the original succeeded. It asserts that a returned image has the original size, applies the same `desaturate()` color adjustment and returns it.
 - `bitmapSize()`, `rawBitmap()` and `generated()` are not hooked. Sprites, icons and other LOD entries do not pass through this hook.
 
+## StaticModelSource: static 3D models
+
+| Item | Value |
+|---|---|
+| Interface | `src/Engine/ModHooks/StaticModelSource.h`, `StaticModelSource::modelsForMap()` |
+| Engine call site | `OpenGLRenderer::DrawStaticModels()` in `src/Engine/Graphics/Renderer/OpenGLRenderer.cpp`, called from `OutdoorLocation::ExecDraw()` in `src/Engine/Graphics/Outdoor.cpp` after `DrawOutdoorBuildings()` |
+| Owner | Engine graphics renderer |
+| Implementation | `ModelPackages` in `src/Mods/Models/ModelPackages.cpp`, created by `ModSystem` |
+| Installed by | `GameStarter::initialize()` in `src/Application/Startup/GameStarter.cpp`, through `Renderer::setStaticModelSource()` after renderer initialization |
+| Tests | None yet. |
+
+Contract:
+
+- `modelsForMap(mapFileName)` receives the map table file name, such as `out01.odm`. The renderer asks for it on the first draw of a map.
+- Returned models are already in engine world coordinates: Z up, +X east, +Y north. glTF (x, y, z) becomes (x, -z, y), then scaled, rotated by heading (0 east, 90 north) and translated by position.
+- Each batch is a triangle list for one material. Materials carry PNG images for color, normal and roughness.
+- The renderer uploads the mesh and the textures once per map entry, with mipmaps, decoding one PNG at a time and freeing the decoded pixels before the next image. GPU resources are released when the map changes and when the shaders reload.
+- The pointer is null when `static_models` is off or no package lists any model. With a null pointer nothing is drawn and the frame is unchanged.
+- Missing or invalid `models.json` or `.glb` files produce a warning and are skipped. The game keeps running.
+- Before drawing, the model bounds are tested against the camera frustum and the near and far clip distances. Back faces are culled and depth testing is enabled. The shader uses the same sun, fog and gamma as the outdoor buildings.
+
 ## Mods config exclusion: traces
 
 | Item | Value |
