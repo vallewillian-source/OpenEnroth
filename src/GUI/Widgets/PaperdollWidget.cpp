@@ -761,23 +761,27 @@ void WetsuitOn(int characterIndex) {
 void WetsuitOff(int characterIndex) {
     Character *player = &pParty->pCharacters[characterIndex];
     int face = player->uCurrentFace;
-    if (face >= 25 && face <= 29 && engine->resources()->iconSize(dbod_texnames_by_face[face]).isEmpty())
-        face = playerFaceArtFallback(face);
+    int fallbackFace = playerFaceArtFallback(face);
+    auto facePart = [&](const auto &names) {
+        if (face >= 25 && face <= 29 && !engine->resources()->hasIcon(names[face]))
+            return assets->getIcon(names[fallbackFace]);
+        return assets->getIcon(names[face]);
+    };
 
-    paperdoll_dbods[characterIndex] = assets->getIcon(dbod_texnames_by_face[face]);
-    paperdoll_dlads[characterIndex] = assets->getIcon(dlad_texnames_by_face[face]);
-    paperdoll_dlaus[characterIndex] = assets->getIcon(dlau_texnames_by_face[face]);
-    paperdoll_drhs[characterIndex] = assets->getIcon(drh_texnames_by_face[face]);
-    paperdoll_dlhs[characterIndex] = assets->getIcon(dlh_texnames_by_face[face]);
-    paperdoll_dlhus[characterIndex] = assets->getIcon(dlhu_texnames_by_face[face]);
+    paperdoll_dbods[characterIndex] = facePart(dbod_texnames_by_face);
+    paperdoll_dlads[characterIndex] = facePart(dlad_texnames_by_face);
+    paperdoll_dlaus[characterIndex] = facePart(dlau_texnames_by_face);
+    paperdoll_drhs[characterIndex] = facePart(drh_texnames_by_face);
+    paperdoll_dlhs[characterIndex] = facePart(dlh_texnames_by_face);
+    paperdoll_dlhus[characterIndex] = facePart(dlhu_texnames_by_face);
 
     if (player->uCurrentFace == 12 || player->uCurrentFace == 13)
         paperdoll_dbrds[player->uCurrentFace] = assets->getIcon(fmt::format("pc{:02}brd", player->uCurrentFace + 1));
 
-    int feetFace = face;
-    if (feetFace >= 25 && feetFace <= 29 && engine->resources()->iconSize(fmt::format("item281pc{:02}", feetFace + 1)).isEmpty())
-        feetFace = playerFaceArtFallback(feetFace);
-    paperdoll_flying_feet[player->uCurrentFace] = assets->getIcon(fmt::format("item281pc{:02}", feetFace + 1));
+    std::string feetName = fmt::format("item281pc{:02}", face + 1);
+    if (face >= 25 && face <= 29 && !engine->resources()->hasIcon(feetName))
+        feetName = fmt::format("item281pc{:02}", fallbackFace + 1);
+    paperdoll_flying_feet[player->uCurrentFace] = assets->getIcon(feetName);
 }
 
 bool ringscreenactive() { return bRingsShownInCharScreen; }

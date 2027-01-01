@@ -210,16 +210,17 @@ void GUIWindow_GameMenu::Update() {
     render->DrawQuad2D(game_ui_menu_options, pViewport.topLeft());
 }
 
-static bool faceHasOwnPortraits(int face) {
-    if (face < 25 || face > 29)
-        return true;
-    return !engine->resources()->iconSize(fmt::format("{}01", pPlayerPortraitsNames[face])).isEmpty();
+static std::shared_ptr<GraphicsImage> faceFramePortrait(int face, unsigned frame) {
+    std::string name = fmt::format("{}{:02}", pPlayerPortraitsNames[face], frame + 1);
+    if (face >= 25 && face <= 29 && !engine->resources()->hasIcon(name))
+        name = fmt::format("{}{:02}", pPlayerPortraitsNames[playerFaceArtFallback(face)], frame + 1);
+    return assets->getIcon(name);
 }
 
 static std::shared_ptr<GraphicsImage> faceDeadPortrait(int face) {
     if (face >= 25 && face <= 29) {
         std::string name = fmt::format("{}DEAD", pPlayerPortraitsNames[face]);
-        if (!engine->resources()->iconSize(name).isEmpty())
+        if (engine->resources()->hasIcon(name))
             return assets->getIcon(name);
     }
     return assets->getIcon("DEAD");
@@ -228,20 +229,15 @@ static std::shared_ptr<GraphicsImage> faceDeadPortrait(int face) {
 static std::shared_ptr<GraphicsImage> faceEradicatedPortrait(int face) {
     if (face >= 25 && face <= 29) {
         std::string name = fmt::format("{}ERAD", pPlayerPortraitsNames[face]);
-        if (!engine->resources()->iconSize(name).isEmpty())
+        if (engine->resources()->hasIcon(name))
             return assets->getIcon(name);
     }
     return assets->getIcon("ERADCATE");
 }
 
 static void loadPlayerPortraits(int slot, int face) {
-    int artFace = face;
-    if (!faceHasOwnPortraits(face))
-        artFace = playerFaceArtFallback(face);
-    for (unsigned j = 0; j < 56; ++j) {
-        game_ui_player_faces[slot][j] = assets->getIcon(
-            fmt::format("{}{:02}", pPlayerPortraitsNames[artFace], j + 1));
-    }
+    for (unsigned j = 0; j < 56; ++j)
+        game_ui_player_faces[slot][j] = faceFramePortrait(face, j);
     game_ui_player_face_dead[slot] = faceDeadPortrait(face);
     game_ui_player_face_eradicated[slot] = faceEradicatedPortrait(face);
 }

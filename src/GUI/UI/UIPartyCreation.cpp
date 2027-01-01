@@ -56,10 +56,10 @@ std::array<std::shared_ptr<GraphicsImage>, 19> ui_partycreation_arrow_r;
 std::array<std::shared_ptr<GraphicsImage>, 19> ui_partycreation_arrow_l;
 
 
-std::array<GUIButton*, 4> pCreationUI_BtnPressRight2;
-std::array<GUIButton*, 4> pCreationUI_BtnPressLeft2;
-std::array<GUIButton*, 4> pCreationUI_BtnPressLeft;
-std::array<GUIButton*, 4> pCreationUI_BtnPressRight;
+std::array<GUIButton*, PartyMembers::CAPACITY> pCreationUI_BtnPressRight2;
+std::array<GUIButton*, PartyMembers::CAPACITY> pCreationUI_BtnPressLeft2;
+std::array<GUIButton*, PartyMembers::CAPACITY> pCreationUI_BtnPressLeft;
+std::array<GUIButton*, PartyMembers::CAPACITY> pCreationUI_BtnPressRight;
 
 GUIButton* pPlayerCreationUI_BtnReset;
 GUIButton* pPlayerCreationUI_BtnOK;
@@ -334,10 +334,10 @@ void changeCreationFace(int charIndex, bool next) {
 }
 
 std::shared_ptr<GraphicsImage> loadCreationPortrait(int face) {
-    int artFace = face;
-    if (face >= 25 && face <= 29 && engine->resources()->iconSize(fmt::format("{}01", pPlayerPortraitsNames[face])).isEmpty())
-        artFace = playerFaceArtFallback(face);
-    return assets->getIcon(fmt::format("{}01", pPlayerPortraitsNames[artFace]));
+    std::string name = fmt::format("{}01", pPlayerPortraitsNames[face]);
+    if (face >= 25 && face <= 29 && !engine->resources()->hasIcon(name))
+        name = fmt::format("{}01", pPlayerPortraitsNames[playerFaceArtFallback(face)]);
+    return assets->getIcon(name);
 }
 
 } // namespace
