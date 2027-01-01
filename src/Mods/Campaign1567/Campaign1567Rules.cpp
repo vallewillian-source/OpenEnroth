@@ -96,6 +96,7 @@ static CampaignClassRules makeFugitiveAfricanRules() {
         SPELL_DARK_VAMPIRIC_WEAPON, // Mezinha de Raízes.
         SPELL_DARK_SHRINKING_RAY, // Voz dos Antepassados.
     };
+    rules.allowsArmor = false; // Decision D3: the fugitive African does not wear armor.
     return rules;
 }
 

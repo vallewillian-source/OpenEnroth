@@ -66,7 +66,7 @@ Contract:
 - `classForFace()` and `faceForClass()` implement the class and face pairing of decision D4. They return nullopt for faces or classes without a pair.
 - `classRules()` returns null for MM7 classes and when the campaign is off. For a campaign class it returns the base MM7 class used for health and mana, fixed and choice skills, default choices, specialty skills, mastery caps, starting items and their slots, starting spells and the firearm, armor, magic, scroll and cuirass rules.
 - Without the campaign the engine keeps MM7 random draw counts and intervals, including the extra `random(3)` fallback in `Character.cpp`. With the campaign, random targets include the fifth member.
-- Saves without the campaign write no extra entries and keep the `party.bin` layout checked at `0x16238` bytes. Campaign saves add `campaign1567.bin`, a versioned marker, and `party5.bin`, a versioned entry holding the fifth `Character_MM7`, its turn-based recovery time and its Lloyd Beacon PCX images. A campaign save is rejected without the campaign and a save without the marker is rejected with it, without modifying the save file and before the loaded state replaces the current game.
+- Saves without the campaign write no extra entries and keep the `party.bin` layout checked at `0x16238` bytes. Campaign saves add `camp1567.bin`, a versioned marker, and `party5.bin`, a versioned entry holding the fifth `Character_MM7`, its turn-based recovery time and its Lloyd Beacon PCX images. A campaign save is rejected without the campaign and a save without the marker is rejected with it, without modifying the save file and before the loaded state replaces the current game.
 
 ## Mods config exclusion: traces
 

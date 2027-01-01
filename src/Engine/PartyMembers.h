@@ -44,19 +44,19 @@ class PartyMembers {
     }
 
     iterator begin() {
-        return _characters.begin();
+        return data();
     }
 
     const_iterator begin() const {
-        return _characters.begin();
+        return data();
     }
 
     iterator end() {
-        return _characters.begin() + _size;
+        return data() + _size;
     }
 
     const_iterator end() const {
-        return _characters.begin() + _size;
+        return data() + _size;
     }
 
  private:

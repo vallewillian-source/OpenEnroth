@@ -740,8 +740,10 @@ void deserialize(InputStream &src, OutdoorDelta_MM7 *dst, ContextTag<OutdoorLoca
 static constexpr std::array<char, 8> campaignSaveMagic = {'O', 'E', '1', '5', '6', '7', 'C', '\0'};
 static constexpr std::array<char, 8> campaignPartyMagic = {'O', 'E', '1', '5', '6', '7', 'P', '\0'};
 static constexpr uint32_t campaignSaveVersion = 1;
-static constexpr std::string_view campaignMarkerEntry = "campaign1567.bin";
+static constexpr std::string_view campaignMarkerEntry = "camp1567.bin";
 static constexpr std::string_view campaignPartyEntry = "party5.bin";
+static_assert(campaignMarkerEntry.size() <= 15); // LodEntry_MM6 stores at most 15 bytes plus a terminator.
+static_assert(campaignPartyEntry.size() <= 15);
 
 static Blob serializeCampaignPartyExtra(const SaveGame_MM7 &src) {
     Blob blob;
