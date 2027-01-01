@@ -207,7 +207,7 @@ GUIWindow_GameMenu::GUIWindow_GameMenu()
 void GUIWindow_GameMenu::Update() {
     // -----------------------------------
     // 004156F0 GUI_UpdateWindows --- part
-    render->DrawQuad2D(game_ui_menu_options, pViewport.topLeft());
+    render->DrawQuad2D(game_ui_menu_options, pClassicPageRect.topLeft());
 }
 
 static std::shared_ptr<GraphicsImage> faceFramePortrait(int face, unsigned frame) {
@@ -739,7 +739,7 @@ void GameUI_DrawLifeManaBars() {
 
 //----- (0041B3B6) --------------------------------------------------------
 void GameUI_DrawRightPanel() {
-    render->DrawQuad2D(game_ui_right_panel_frame, {pViewport.x + pViewport.w - 1, 0});
+    render->DrawQuad2D(game_ui_right_panel_frame, {pClassicPageRect.x + pClassicPageRect.w - 1, 0});
 }
 
 //----- (0041B3E2) --------------------------------------------------------
@@ -788,7 +788,7 @@ void GameUI_WritePointedObjectStatusString() {
     if (current_screen_type == SCREEN_GAME) {
         if (pX <= (renDims.w - 1) * 0.73125 &&
             pY <= (renDims.h - 1) * 0.73125) {
-            if (!pViewport.contains(Pointi(pX, pY))) {
+            if (!pClassicPageRect.contains(Pointi(pX, pY))) {
                 if (uLastPointedObjectID)
                     engine->_statusBar->clearPermanent();
                 uLastPointedObjectID = Pid();

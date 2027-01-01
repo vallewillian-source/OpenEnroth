@@ -141,7 +141,7 @@ void GUIWindow_TownPortalBook::Update() {
         if ((townPortalCheats || pParty->_questBits[townPortalList[i].qBit]) && townPortalButtonsPos[i].contains(cursorPos))
             render->DrawQuad2D(ui_book_townportal_icons[i], townPortalButtonsPos[i].topLeft());
 
-    DrawTitleText(assets->pFontBookTitle.get(), 0, 22, colorTable.White, localization->str(LSTR_TOWN_PORTAL), 3, pViewport);
+    DrawTitleText(assets->pFontBookTitle.get(), 0, 22, colorTable.White, localization->str(LSTR_TOWN_PORTAL), 3, pClassicPageRect);
 }
 
 void GUIWindow_TownPortalBook::clickTown(int townId) {

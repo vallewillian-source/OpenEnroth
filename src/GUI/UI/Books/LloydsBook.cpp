@@ -90,7 +90,7 @@ void GUIWindow_LloydsBook::Update() {
     if (!_recallingBeacon)
         pText = localization->str(LSTR_SET_BEACON);
 
-    Recti pWindow(pViewport.x, pViewport.y, 428, pViewport.h);
+    Recti pWindow(pClassicPageRect.x, pClassicPageRect.y, 428, pClassicPageRect.h);
     DrawTitleText(assets->pFontBookTitle.get(), 0, 22, colorTable.White, pText, 3, pWindow);
     if (_recallingBeacon) {
         render->DrawQuad2D(ui_book_button1_on, pBtn_Book_1->rect.topLeft());

@@ -11,6 +11,7 @@
 class GraphicsImage;
 
 extern Recti pViewport;
+extern const Recti pClassicPageRect;
 
 struct ViewingParams {
     inline ViewingParams() {

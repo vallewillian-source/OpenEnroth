@@ -324,7 +324,7 @@ void GUIWindow::DrawDialoguePanel(std::string_view text) {
     if (text.empty())
         return;
 
-    int frameWidth = pViewport.w;
+    int frameWidth = pClassicPageRect.w;
     int indent = 12;
 
     GUIFont *font = assets->pFontArrus.get();

@@ -136,8 +136,8 @@ void GUIWindow_Spellbook::openSpellbook() {
         int index = spellIndexInMagicSchool(spell);
         int slot = spellbookIconSlot(chapter, spell);
         CreateButton(fmt::format("SpellBook_Spell{}", index),
-                     {pViewport.x + pIconPos[chapter][slot].Xpos,
-                     pViewport.y + pIconPos[chapter][slot].Ypos},
+                     {pClassicPageRect.x + pIconPos[chapter][slot].Xpos,
+                     pClassicPageRect.y + pIconPos[chapter][slot].Ypos},
                      SBPageSSpellsTextureList[index + 1]->size(), BUTTON_TYPE_NORMAL, UIMSG_Spellbook_ShowHightlightedSpellInfo,
                      UIMSG_SelectSpell, std::to_underlying(spell));
         pageSpells++;
@@ -204,8 +204,8 @@ void GUIWindow_Spellbook::Update() {
                             MagicSchool page = player.lastOpenedSpellbookPage;
                             SpellBookIconPos &iconPos = pIconPos[page][spellbookIconSlot(page, spell)];
 
-                            pX_coord = pViewport.x + iconPos.Xpos;
-                            pY_coord = pViewport.y + iconPos.Ypos;
+                            pX_coord = pClassicPageRect.x + iconPos.Xpos;
+                            pY_coord = pClassicPageRect.y + iconPos.Ypos;
 
                             Recti iconRect = Recti(pX_coord, pY_coord, pTexture->width(), pTexture->height());
                             if (iconRect.contains(mousePos)) { // mouseover highlight
