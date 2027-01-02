@@ -199,6 +199,7 @@ void GameStarter::initialize() {
     ::engine = _engine.get();
     _engine->setCampaignRules(_modSystem->campaignRules());
     _engine->setHudSkinSource(_modSystem->hudSkinSource());
+    _engine->setStaticModelSource(_modSystem->staticModelSource());
     _engine->resources()->setBitmapOverride(_modSystem->bitmapOverride());
     _engine->Initialize();
 

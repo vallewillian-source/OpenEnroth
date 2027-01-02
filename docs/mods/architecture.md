@@ -63,10 +63,11 @@ class ModSystem {
 1. `GameStarter::initialize()` creates `GameConfig` and then `ModSystem`. The `[mods]` section must be registered before `openenroth.ini` is read.
 2. `openenroth.ini` is read and the logger starts.
 3. `ModSystem::load(ufs)` keeps the file system pointer. When a module is enabled it reads and validates every package in `packages` and builds the file index. `AssetPacks` indexes `bitmaps/` and `Models` reads `models.json`, without decoding any PNG or model here.
-4. The engine is created. `GameStarter` installs the bitmap hook with `resources()->setBitmapOverride(...)` before `Engine::Initialize()`, and installs the static model hook with `render->setStaticModelSource(...)` after renderer initialization.
+4. The engine is created. `GameStarter` installs the bitmap hook with `resources()->setBitmapOverride(...)` before `Engine::Initialize()`, installs the static model hook on the engine with `Engine::setStaticModelSource(...)` before `Engine::Initialize()`, and on the renderer with `render->setStaticModelSource(...)` after renderer initialization.
 5. When the game requests a texture, `ResourceManager::bitmap()` reads the original first, passes its lower-case name and size to the hook and uses the PNG if it fits. It then applies saturation and lightness.
-6. When the game draws an outdoor map, `OutdoorLocation::ExecDraw()` calls `render->DrawStaticModels()` after the buildings. `OpenGLStaticModels` asks `StaticModelSource::modelsForMap()` for the current map once, decodes the PNG images one at a time, uploads the mesh and textures with mipmaps and draws them. It releases the GPU resources when the map changes and when the shaders reload.
-7. On shutdown, the engine is destroyed before `ModSystem`, and `ModSystem` before the configuration and the file system.
+6. When an outdoor map initializes, `OutdoorLocation::Initialize()` asks `Engine::staticModelSource()` for the map models and builds `StaticModelCollision`, a 3D grid of the model triangles used by party collision and floor lookup. The parsed models and their PNG blobs are released once the grid is built.
+7. When the game draws an outdoor map, `OutdoorLocation::ExecDraw()` calls `render->DrawStaticModels()` after the buildings. `OpenGLStaticModels` asks `StaticModelSource::modelsForMap()` for the current map once, decodes the PNG images one at a time, uploads the mesh and textures with mipmaps and draws them. It releases the GPU resources when the map changes and when the shaders reload.
+8. On shutdown, the engine is destroyed before `ModSystem`, and `ModSystem` before the configuration and the file system.
 
 Step 5 reads the original first on purpose. It preserves the current behavior for missing textures and provides the expected size. `ResourceManager::bitmap()` asserts `replacement.size() == image.image.size()` after the hook returns a non-empty image. `AssetPackBitmaps` checks the size before returning and rejects mismatches with one warning.
 

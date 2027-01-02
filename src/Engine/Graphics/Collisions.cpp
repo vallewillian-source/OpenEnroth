@@ -18,6 +18,8 @@
 #include "Engine/Engine.h"
 #include "Engine/Random/Random.h"
 
+#include "StaticModelCollision.h"
+
 #include "Utility/Math/Float.h"
 #include "Utility/Math/TrigLut.h"
 
@@ -310,6 +312,164 @@ static void CollideBodyWithFace(BLVFace *face, Pid face_pid, bool ignore_etherea
 }
 
 /**
+ * @param tri                           Triangle to test.
+ * @param pos                           Point on the triangle plane.
+ * @return                              Whether the point lies inside the triangle.
+ */
+static bool triangleContainsPoint(const StaticModelCollisionTriangle &tri, const Vec3f &pos) {
+    Vec3f e0 = tri.v1 - tri.v0;
+    Vec3f e1 = tri.v2 - tri.v0;
+    Vec3f e2 = pos - tri.v0;
+    float d00 = dot(e0, e0);
+    float d01 = dot(e0, e1);
+    float d11 = dot(e1, e1);
+    float d20 = dot(e2, e0);
+    float d21 = dot(e2, e1);
+    float denom = d00 * d11 - d01 * d01;
+    if (std::abs(denom) < 1e-6f)
+        return false;
+    float u = (d11 * d20 - d01 * d21) / denom;
+    float v = (d00 * d21 - d01 * d20) / denom;
+    constexpr float eps = 1e-3f;
+    return u >= -eps && v >= -eps && u + v <= 1.0f + eps;
+}
+
+/**
+ * @param tri                           Triangle to collide with. Both sides are solid.
+ * @param pos                           Sphere center.
+ * @param radius                        Sphere radius.
+ * @param dir                           Movement direction as a unit vector.
+ * @param[in,out] out_move_distance     Move distance to the triangle, only updated on collision.
+ * @param[out] out_collision_point      Point at which the collision occurs.
+ * @param[out] out_normal               Triangle normal pointing towards the sphere.
+ * @return                              Whether the sphere moving along `dir` hits the triangle.
+ */
+static bool collideSphereWithTriangle(const StaticModelCollisionTriangle &tri, const Vec3f &pos, float radius, const Vec3f &dir,
+                                      float *out_move_distance, Vec3f *out_collision_point, Vec3f *out_normal) {
+    float signedDistance = dot(pos - tri.v0, tri.normal);
+    Vec3f normal = signedDistance >= 0.0f ? tri.normal : -tri.normal;
+    float centerFaceDistance = std::abs(signedDistance);
+    float dirNormalProjection = dot(dir, normal);
+    if (dirNormalProjection > 0.0f)
+        return false;
+
+    float moveDistance = 0.0f;
+    Vec3f projectedPos = pos;
+    bool sphereInPlane = false;
+    if (fuzzyIsNull(dirNormalProjection, COLLISIONS_EPS)) {
+        if (centerFaceDistance >= radius)
+            return false;
+        sphereInPlane = true;
+    } else {
+        moveDistance = (centerFaceDistance - radius) / -dirNormalProjection;
+        if (moveDistance < -radius)
+            return false;
+        if (moveDistance > 65536.0f)
+            return false;
+        projectedPos += moveDistance * dir - radius * normal;
+    }
+
+    if (!sphereInPlane && triangleContainsPoint(tri, projectedPos)) {
+        *out_move_distance = moveDistance;
+        *out_collision_point = projectedPos;
+        *out_normal = normal;
+        return true;
+    }
+
+    float a = dir.lengthSqr();
+    float startingDist = *out_move_distance;
+    float newDist = 0.0f;
+    Vec3f newCollisionPos;
+    bool colliding = false;
+    const Vec3f vertices[3] = {tri.v0, tri.v1, tri.v2};
+
+    for (const Vec3f &vertex : vertices) {
+        float b = 2.0f * dot(dir, pos - vertex);
+        float c = (vertex - pos).lengthSqr() - radius * radius;
+        if (hasShorterSolution(a, b, c, startingDist, &newDist)) {
+            startingDist = newDist;
+            colliding = true;
+            newCollisionPos = vertex;
+        }
+    }
+
+    for (int i = 0; i < 3; i++) {
+        const Vec3f &vert1 = vertices[i];
+        const Vec3f &vert2 = vertices[(i + 1) % 3];
+        float intersectionDist;
+        if (CollideSphereWithLine(pos, vert1, vert2, radius, startingDist, &newDist, &intersectionDist, false)) {
+            startingDist = newDist;
+            colliding = true;
+            newCollisionPos = vert1 + intersectionDist * (vert2 - vert1);
+        }
+    }
+
+    if (colliding) {
+        *out_move_distance = startingDist;
+        *out_collision_point = newCollisionPos;
+        *out_normal = normal;
+        return true;
+    }
+
+    return false;
+}
+
+/**
+ * Performs the same feet, head and middle sphere checks as `CollideBodyWithFace` against a static model triangle.
+ *
+ * @param tri                           Triangle to collide with.
+ */
+static void collideBodyWithTriangle(const StaticModelCollisionTriangle &tri) {
+    auto collide_once = [&](const Vec3f &oldPos, const Vec3f &newPos, const Vec3f &dir, float radius, float height) {
+        float signedDistance = dot(oldPos - tri.v0, tri.normal);
+        float distanceOld = std::abs(signedDistance);
+        if (distanceOld <= 0.0f)
+            return;
+
+        Vec3f oriented = signedDistance >= 0.0f ? tri.normal : -tri.normal;
+        float distanceNew = dot(newPos - tri.v0, oriented);
+        if (distanceOld > radius && distanceNew > radius)
+            return;
+        if (distanceNew > distanceOld)
+            return;
+
+        float moveDistance = collision_state.move_distance;
+        Vec3f collisionPoint;
+        Vec3f collisionNormal;
+        if (collideSphereWithTriangle(tri, oldPos, radius, dir, &moveDistance, &collisionPoint, &collisionNormal) &&
+            moveDistance < collision_state.adjusted_move_distance && moveDistance > allowedCollisionOvershoot) {
+            collision_state.adjusted_move_distance = moveDistance;
+            collision_state.collisionPos = collisionPoint;
+            collision_state.pid = Pid();
+            collision_state.hitStaticModel = true;
+            collision_state.staticModelNormal = collisionNormal;
+            collision_state.heightOffset = height;
+        }
+    };
+
+    collide_once(collision_state.position_lo, collision_state.new_position_lo, collision_state.direction, collision_state.radius_lo, 0.0f);
+
+    if (!collision_state.check_hi)
+        return;
+
+    collide_once(collision_state.position_hi, collision_state.new_position_hi, collision_state.direction, collision_state.radius_hi,
+                 collision_state.position_hi.z - collision_state.position_lo.z);
+
+    Vec3f midPos = (collision_state.position_lo + collision_state.position_hi) / 2;
+    Vec3f newMidPos = (collision_state.new_position_lo + collision_state.new_position_hi) / 2;
+    collide_once(midPos, newMidPos, collision_state.direction, collision_state.radius_hi, midPos.z - collision_state.position_lo.z);
+
+    // Try a sphere at the middle of the triangle if it lies within the body and is not too close to the midpoint.
+    float zCent = (std::min({tri.v0.z, tri.v1.z, tri.v2.z}) + std::max({tri.v0.z, tri.v1.z, tri.v2.z})) / 2;
+    if (zCent > collision_state.position_lo.z && zCent < collision_state.position_hi.z && std::abs(midPos.z - zCent) > 10) {
+        float diff = zCent - collision_state.position_lo.z;
+        midPos.z = zCent;
+        newMidPos.z = collision_state.new_position_lo.z + diff;
+        collide_once(midPos, newMidPos, collision_state.direction, collision_state.radius_hi, diff);
+    }
+}
+
+/**
  * Performs a collision check with a cylinder.
  *
  * @param center_lo                     Center of the cylinder's base.
@@ -403,6 +563,8 @@ bool CollisionState::PrepareAndCheckIfStationary(Duration dt) {
         BBoxf::cubic(this->new_position_hi, this->radius_hi);
 
     this->pid = Pid();
+    this->hitStaticModel = false;
+    this->staticModelNormal = Vec3f();
     this->adjusted_move_distance = this->move_distance;
 
     return false;
@@ -462,6 +624,25 @@ void CollideOutdoorWithModels(bool ignore_ethereal) {
             CollideBodyWithFace(&mface, pid, ignore_ethereal, model.index);
         }
     }
+}
+
+void CollideOutdoorWithStaticModels() {
+    if (!pOutdoor)
+        return;
+
+    const StaticModelCollision &collision = pOutdoor->staticModelCollision;
+    if (collision.empty())
+        return;
+
+    // Triangles fully within step height are low steps, walkable floors and ground details, and do not block the party.
+    float feetZ = collision_state.position_lo.z - collision_state.radius_lo;
+    float walkableMaxZ = feetZ + staticModelStepHeight;
+    collision.forEachTriangle(collision_state.bbox, [&](const StaticModelCollisionTriangle &tri) {
+        if (tri.maxZ <= walkableMaxZ)
+            return;
+
+        collideBodyWithTriangle(tri);
+    });
 }
 
 void CollideIndoorWithDecorations() {
@@ -889,6 +1070,37 @@ static Vec3f decorationSlideDirection() {
     return newDirection;
 }
 
+/**
+ * Rotates the party movement speed onto the sliding plane of the last collision.
+ *
+ * @param[in,out] inputSpeed            Movement speed to project onto the sliding plane.
+ * @param newPosLow                     New party position adjusted for the collision.
+ * @param normal                        Collision plane normal, pointing away from the surface.
+ * @param steep                         Whether the surface is too steep to climb.
+ */
+static void slidePartyAlongPlane(Vec3f *inputSpeed, const Vec3f &newPosLow, const Vec3f &normal, bool steep) {
+    // new sliding plane - drag collision down to correct level for slide direction
+    Vec3f slidePlaneOrigin = collision_state.collisionPos - Vec3f(0, 0, collision_state.heightOffset);
+    Vec3f slidePlaneNormal = newPosLow + Vec3f(0, 0, collision_state.radius_lo) - slidePlaneOrigin;
+    slidePlaneNormal.normalize();
+    float destPlaneDist = dot(collision_state.new_position_lo - slidePlaneOrigin, slidePlaneNormal);
+    Vec3f newDestination = collision_state.new_position_lo - destPlaneDist * slidePlaneNormal;
+    Vec3f newDirection = newDestination - slidePlaneOrigin;
+
+    // Cant push uphill on steep faces
+    if (steep && newDirection.z > 0)
+        newDirection.z = 0;
+
+    newDirection.normalize();
+
+    // Push away from the surface and add a touch down for better slide
+    if (steep)
+        *inputSpeed += Vec3f(normal.x, normal.y, -2) * 10;
+
+    // set movement speed along sliding plane
+    *inputSpeed = newDirection * dot(newDirection, *inputSpeed);
+}
+
 void ProcessPartyCollisionsBLV(int sectorId, int min_party_move_delta_sqr, int *faceId, int *faceEvent) {
     collision_state.total_move_distance = 0;
     collision_state.radius_lo = pParty->radius;
@@ -1033,6 +1245,7 @@ void ProcessPartyCollisionsODM(Vec3f *partyNewPos, Vec3f *partyInputSpeed, int *
             break;
 
         CollideOutdoorWithModels(true);
+        CollideOutdoorWithStaticModels();
         CollideOutdoorWithDecorations(worldToGrid(pParty->pos));
         _46ED8A_collide_against_sprite_objects(Pid::character(0));
         if (!engine->config->debug.NoPartyActorCollisions.value()) {
@@ -1109,6 +1322,26 @@ void ProcessPartyCollisionsODM(Vec3f *partyNewPos, Vec3f *partyInputSpeed, int *
             continue;
         }
 
+        if (collision_state.hitStaticModel && !collision_state.pid) {
+            const Vec3f &normal = collision_state.staticModelNormal;
+            bool bFaceSlopeTooSteep = normal.z > 0.0f && normal.z < 0.70767211914f; // Was 46378 fixpoint
+
+            if (normal.z > 0 && !bFaceSlopeTooSteep)
+                *partyHasHitModel = true;
+
+            if (engine->IsUnderwater())
+                bFaceSlopeTooSteep = false;
+
+            slidePartyAlongPlane(partyInputSpeed, newPosLow, normal, bFaceSlopeTooSteep);
+
+            if (normal.z >= 0.7f) { // Floor-like surface, stop flying and jumping.
+                pParty->bFlying = false;
+                pParty->uFlags &= ~(PARTY_FLAG_LANDING | PARTY_FLAG_JUMPING);
+            }
+
+            continue;
+        }
+
         if (collision_state.pid.type() == OBJECT_Face) {
             const BLVFace* pBLVFace = &pOutdoor->face(collision_state.pid);
             bool bFaceSlopeTooSteep = pBLVFace->facePlane.normal.z > 0.0f && pBLVFace->facePlane.normal.z < 0.70767211914f; // Was 46378 fixpoint
@@ -1127,26 +1360,7 @@ void ProcessPartyCollisionsODM(Vec3f *partyNewPos, Vec3f *partyInputSpeed, int *
                 *triggerID = pBLVFace->eventId; // this one triggers tour events / traps
             }
 
-            // new sliding plane - drag collision down to correct level for slide direction
-            Vec3f slidePlaneOrigin = collision_state.collisionPos - Vec3f(0, 0, collision_state.heightOffset);
-            Vec3f slidePlaneNormal = newPosLow + Vec3f(0, 0, collision_state.radius_lo) - slidePlaneOrigin;
-            slidePlaneNormal.normalize();
-            float destPlaneDist = dot(collision_state.new_position_lo - slidePlaneOrigin, slidePlaneNormal);
-            Vec3f newDestination = collision_state.new_position_lo - destPlaneDist * slidePlaneNormal;
-            Vec3f newDirection = newDestination - slidePlaneOrigin;
-
-            // Cant push uphill on steep faces
-            if (bFaceSlopeTooSteep && newDirection.z > 0)
-                newDirection.z = 0;
-
-            newDirection.normalize();
-
-            // Push away from the surface and add a touch down for better slide
-            if (bFaceSlopeTooSteep)
-                *partyInputSpeed += Vec3f(pBLVFace->facePlane.normal.x, pBLVFace->facePlane.normal.y, -2) * 10;
-
-            // set movement speed along sliding plane
-            *partyInputSpeed = newDirection * dot(newDirection, *partyInputSpeed);
+            slidePartyAlongPlane(partyInputSpeed, newPosLow, pBLVFace->facePlane.normal, bFaceSlopeTooSteep);
 
             if (pBLVFace->polygonType == POLYGON_Floor || pBLVFace->polygonType == POLYGON_InBetweenFloorAndWall) {
                 pParty->bFlying = false;

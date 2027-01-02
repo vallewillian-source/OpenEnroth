@@ -45,6 +45,8 @@ struct CollisionState {
     float heightOffset = 0.0f; // Height offset from low point for slide origin calc
 
     Vec3f collisionPos; // Point at which nearest collision occurs (touching radii)
+    bool hitStaticModel = false; // Whether the nearest collision is with a static model triangle.
+    Vec3f staticModelNormal; // Unit normal of the static model triangle, pointing towards the body.
 };
 
 extern CollisionState collision_state;
@@ -66,6 +68,11 @@ void CollideIndoorWithGeometry(bool ignore_ethereal);
  * @param ignore_ethereal               Whether ethereal faces should be ignored by this function.
  */
 void CollideOutdoorWithModels(bool ignore_ethereal);
+
+/**
+ * Performs collisions with the static models of the current outdoor map. Updates `collision_state`.
+ */
+void CollideOutdoorWithStaticModels();
 
 /**
  * @offset 0x0046E0B2.

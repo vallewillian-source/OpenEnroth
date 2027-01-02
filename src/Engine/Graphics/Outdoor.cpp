@@ -251,6 +251,7 @@ bool OutdoorLocation::Initialize(std::string_view filename, int days_played,
         Release();
 
         Load(filename, days_played, respawn_interval_days, outdoors_was_respawned);
+        staticModelCollision.load(engine ? engine->staticModelSource() : nullptr, filename);
 
         if (isMapUnderwater(engine->_currentLoadedMapId))
             SetUnderwaterFog();
@@ -394,6 +395,7 @@ void OutdoorLocation::CreateDebugLocation() {
 
     this->pOMAP.fill(0);
     this->pFaceIDLIST.clear();
+    this->staticModelCollision.clear();
     this->sky_texture_filename = "plansky1";
     this->sky_texture = assets->getBitmap(this->sky_texture_filename);
 }
@@ -401,6 +403,7 @@ void OutdoorLocation::CreateDebugLocation() {
 //----- (0047CF9C) --------------------------------------------------------
 void OutdoorLocation::Release() {
     vegetation.clear();
+    this->staticModelCollision.clear();
     this->sky_texture_filename = "sky043";
 
     pBModels.clear();
@@ -886,30 +889,37 @@ float ODM_GetFloorLevel(const Vec3f &pos, bool *pIsOnWater, int *faceId) {
             break; // The break above only exits the face loop, without this one the next model overruns the arrays.
     }
 
-    if (surface_count == 1) {
-        *faceId = -1;
-        return odm_floor_level[0]; // No bmodels, just the terrain.
-    }
-
     float current_floor_level = odm_floor_level[0];
     int current_idx = 0;
-    for (unsigned i = 1; i < surface_count; ++i) {
-        if (current_floor_level <= pos.z + 5) {
-            if (odm_floor_level[i] >= current_floor_level && odm_floor_level[i] <= pos.z + 5) {
+    if (surface_count > 1) {
+        for (unsigned i = 1; i < surface_count; ++i) {
+            if (current_floor_level <= pos.z + 5) {
+                if (odm_floor_level[i] >= current_floor_level && odm_floor_level[i] <= pos.z + 5) {
+                    current_floor_level = odm_floor_level[i];
+                    current_idx = i;
+                }
+            } else if (odm_floor_level[i] < current_floor_level) {
                 current_floor_level = odm_floor_level[i];
                 current_idx = i;
             }
-        } else if (odm_floor_level[i] < current_floor_level) {
-            current_floor_level = odm_floor_level[i];
-            current_idx = i;
         }
+        *faceId = current_Face_id[current_idx];
+
+        if (current_idx)
+            *pIsOnWater = pOutdoor->faces[current_Face_id[current_idx]].isFluid();
+    } else {
+        *faceId = -1;
     }
-    *faceId = current_Face_id[current_idx];
 
-    if (current_idx)
-        *pIsOnWater = pOutdoor->faces[current_Face_id[current_idx]].isFluid();
+    float staticFloor;
+    float staticMinHeight = std::max(odm_floor_level[0], current_floor_level);
+    if (pOutdoor->staticModelCollision.floorHeight(pos, staticMinHeight, pos.z + staticModelStepHeight, &staticFloor)) {
+        current_floor_level = staticFloor;
+        *faceId = -1;
+        *pIsOnWater = false;
+    }
 
-    return std::max(odm_floor_level[0], odm_floor_level[current_idx]);
+    return std::max(odm_floor_level[0], current_floor_level);
 }
 
 //----- (0046BE0A) --------------------------------------------------------

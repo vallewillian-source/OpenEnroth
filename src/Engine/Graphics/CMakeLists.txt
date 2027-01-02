@@ -23,6 +23,7 @@ set(ENGINE_GRAPHICS_SOURCES
         ParticleEngine.cpp
         PortalFunctions.cpp
         Sprites.cpp
+        StaticModelCollision.cpp
         TurnBasedOverlay.cpp
         Viewport.cpp
         Vis.cpp
@@ -56,6 +57,7 @@ set(ENGINE_GRAPHICS_HEADERS
         Sprites.h
         SpriteEnums.h
         SpriteEnumFunctions.h
+        StaticModelCollision.h
         TurnBasedOverlay.h
         Viewport.h
         Vis.h
@@ -70,6 +72,7 @@ target_link_libraries(engine_graphics
         PUBLIC
         engine
         engine_graphics_renderer
+        engine_mod_hooks
         utility
         library_serialization
         library_color
