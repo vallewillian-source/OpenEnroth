@@ -11,6 +11,7 @@ set(IO_SOURCES
 set(IO_HEADERS
         KeyboardController.h
         GamepadController.h
+        AnalogInput.h
         InputEnums.h
         InputEnumFunctions.h
         KeyboardActionMapping.h

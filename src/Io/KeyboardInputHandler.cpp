@@ -1,8 +1,11 @@
 #include "KeyboardInputHandler.h"
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <string>
+
+#include "Application/GameConfig.h"
 
 #include "Engine/Graphics/Indoor.h"
 #include "Engine/Graphics/Weather.h"
@@ -15,6 +18,8 @@
 #include "GUI/GUIWindow.h"
 #include "GUI/GUIMessageQueue.h"
 
+#include "Utility/Math/TrigLut.h"
+
 #include "InputEnumFunctions.h"
 #include "Mouse.h"
 
@@ -25,6 +30,8 @@ static constexpr Duration DELAY_TOGGLE_TIME_FIRST = Duration::fromRealtimeMillis
 static constexpr Duration DELAY_TOGGLE_TIME_PERIOD = Duration::fromRealtimeMilliseconds(67);
 
 std::shared_ptr<Io::KeyboardInputHandler> keyboardInputHandler = nullptr;
+
+AnalogInput currentAnalogInput;
 
 extern InputAction currently_selected_action_for_binding; // 506E68
 
@@ -56,11 +63,66 @@ static bool PartyMove(PartyAction direction) {
 }
 
 
+void Io::KeyboardInputHandler::updateAnalogInput(bool isPaused) {
+    _analogInput = AnalogInput();
+
+    if (isPaused || current_screen_type != SCREEN_GAME) {
+        _lookRemainderYaw = 0.0f;
+        _lookRemainderPitch = 0.0f;
+        return;
+    }
+
+    float moveX = gamepadController->leftStickX();
+    float moveY = gamepadController->leftStickY();
+    float moveMagnitude = std::hypot(moveX, moveY);
+    float moveDeadzone = _config->controller.MovementDeadzone.value();
+    if (moveMagnitude > moveDeadzone) {
+        _analogInput.moveX = moveX / moveMagnitude;
+        _analogInput.moveY = -moveY / moveMagnitude; // Stick up is negative, forward is positive here.
+        _analogInput.moveMagnitude = std::min((moveMagnitude - moveDeadzone) / (1.0f - moveDeadzone), 1.0f);
+        _analogInput.moveActive = true;
+    }
+
+    float lookX = gamepadController->rightStickX();
+    float lookY = gamepadController->rightStickY();
+    float lookMagnitude = std::hypot(lookX, lookY);
+    float lookDeadzone = _config->controller.LookDeadzone.value();
+    if (lookMagnitude > lookDeadzone) {
+        float response = std::min((lookMagnitude - lookDeadzone) / (1.0f - lookDeadzone), 1.0f);
+        response = std::pow(response, _config->controller.LookCurve.value());
+        float dirX = lookX / lookMagnitude;
+        float dirY = lookY / lookMagnitude;
+
+        _analogInput.lookYawRate = -dirX * response * _config->controller.LookYawSpeed.value();
+        float pitchRate = -dirY * response * _config->controller.LookPitchSpeed.value(); // Stick up looks up.
+        if (_config->controller.InvertLookY.value())
+            pitchRate = -pitchRate;
+        _analogInput.lookPitchRate = pitchRate;
+
+        float elapsedSeconds = animTimer->dt().realtimeSecondsFloat();
+        float yawDelta = _analogInput.lookYawRate * elapsedSeconds + _lookRemainderYaw;
+        float pitchDelta = _analogInput.lookPitchRate * elapsedSeconds + _lookRemainderPitch;
+        int yawStep = static_cast<int>(yawDelta);
+        int pitchStep = static_cast<int>(pitchDelta);
+        _lookRemainderYaw = yawDelta - yawStep;
+        _lookRemainderPitch = pitchDelta - pitchStep;
+
+        pParty->_viewYaw = (pParty->_viewYaw + yawStep) & TrigLUT.uDoublePiMask;
+        int pitchLimit = _config->controller.PitchLimit.value();
+        pParty->_viewPitch = std::clamp(pParty->_viewPitch + pitchStep, -pitchLimit, pitchLimit);
+    } else {
+        _lookRemainderYaw = 0.0f;
+        _lookRemainderPitch = 0.0f;
+    }
+}
+
 // TODO(pskelton): Move action mapping and keyboard/gamepad state polling into a dedicated input-action dispatcher??
 void Io::KeyboardInputHandler::GenerateActions(bool isPaused) {
+    bool modernNavigation = _config->controller.ModernNavigation.value();
+
     // TODO(pskelton): move this out - gamepad axis movement not triggered if stick held in position
     //                 so must use last stored xy
-    if (mouse && mouse->_mouseLook == Io::Mouse::MouseLookState::Enabled) {
+    if (!modernNavigation && mouse && mouse->_mouseLook == Io::Mouse::MouseLookState::Enabled) {
         // TODO(pskelton): config values
         constexpr float GAMEPAD_MOUSE_LOOK_SPEED = 200.0f;
         constexpr float GAMEPAD_MOUSE_LOOK_DEADZONE = 0.25f; // SDL says a released stick can rest up to ~8000 away from zero, out of 32767.
@@ -78,6 +140,13 @@ void Io::KeyboardInputHandler::GenerateActions(bool isPaused) {
             applyDeadzone(gamepadController->rightStickY()) * GAMEPAD_MOUSE_LOOK_SPEED * elapsedSeconds
         ));
     }
+
+    if (modernNavigation) {
+        updateAnalogInput(isPaused);
+    } else {
+        _analogInput = AnalogInput();
+    }
+    currentAnalogInput = _analogInput;
 
     auto isActionTriggered = [&](InputAction action, Duration *repeatTimer, bool *resetTimer, auto *inputController) {
         bool isTriggered = false;
@@ -123,7 +192,7 @@ void Io::KeyboardInputHandler::GenerateActions(bool isPaused) {
 
         // TODO(pskelton): only worth doing if gamepad is connected
         bool isTriggered = isActionTriggered(action, &repeatTimer, &resetTimer, keyboardController);
-        if (!isTriggered)
+        if (!isTriggered && !modernNavigation)
             isTriggered = isActionTriggered(action, &repeatTimer, &resetTimer, gamepadController);
 
         if (resetTimer) {
@@ -379,6 +448,13 @@ void Io::KeyboardInputHandler::GenerateInputActions() {
     }
 
     GenerateActions(gameTimer->isPaused());
+}
+
+void Io::KeyboardInputHandler::resetAnalogInput() {
+    _analogInput = AnalogInput();
+    currentAnalogInput = AnalogInput();
+    _lookRemainderYaw = 0.0f;
+    _lookRemainderPitch = 0.0f;
 }
 
 //----- (00459E5A) --------------------------------------------------------

@@ -49,6 +49,8 @@
 #include "Engine/Seasons.h"
 #include "Engine/Data/TileEnumFunctions.h"
 
+#include "Io/AnalogInput.h"
+
 #include "GUI/GUIProgressBar.h"
 #include "GUI/GUIWindow.h"
 #include "GUI/UI/UIRest.h"
@@ -1274,6 +1276,43 @@ void ODM_ProcessPartyActions() {
 
             default:
                 assert(false);
+        }
+    }
+
+    if (currentAnalogInput.moveActive) {
+        bool analogMovementAllowed = true;
+        if (pParty->bTurnBasedModeOn) {
+            analogMovementAllowed = pTurnEngine->turn_stage != TE_WAIT &&
+                                    pTurnEngine->turn_stage != TE_ATTACK &&
+                                    pTurnEngine->uActionPointsLeft > 0;
+            if (analogMovementAllowed)
+                pTurnEngine->uActionPointsLeft -= 26;
+        }
+
+        if (analogMovementAllowed) {
+            float sin_y = sinf(2 * M_PI * pParty->_viewYaw / 2048.0);
+            float cos_y = cosf(2 * M_PI * pParty->_viewYaw / 2048.0);
+            float dirX = cos_y * currentAnalogInput.moveY + sin_y * currentAnalogInput.moveX;
+            float dirY = sin_y * currentAnalogInput.moveY - cos_y * currentAnalogInput.moveX;
+
+            bool running = pParty->uFlags2 & PARTY_FLAGS_2_RUNNING;
+            float speed = pParty->walkSpeed * fWalkSpeedMultiplier * currentAnalogInput.moveMagnitude;
+            if (running) {
+                if (pParty->bFlying) {
+                    speed *= engine->config->debug.TurboSpeed.value() ? 24.0f : 4.0f;
+                } else if (partyAtHighSlope && floorFaceId == -1) {
+                    partyIsWalking = true;
+                } else {
+                    speed *= engine->config->debug.TurboSpeed.value() ? 12.0f : 2.0f;
+                    partyIsRunning = true;
+                }
+            } else {
+                speed *= engine->config->debug.TurboSpeed.value() ? 12.0f : 1.0f;
+                partyIsWalking = true;
+            }
+
+            partyInputSpeed.x += dirX * speed;
+            partyInputSpeed.y += dirY * speed;
         }
     }
 

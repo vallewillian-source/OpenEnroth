@@ -190,7 +190,8 @@ void GameStarter::initialize() {
     ::keyboardInputHandler = std::make_shared<Io::KeyboardInputHandler>(
         _application->component<KeyboardController>(),
         _application->component<GamepadController>(),
-        keyboardActionMapping
+        keyboardActionMapping,
+        _config
     );
     ::mouse = EngineIocContainer::ResolveMouse();
 

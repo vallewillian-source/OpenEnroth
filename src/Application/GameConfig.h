@@ -426,6 +426,75 @@ class GameConfig : public Config {
 
     Gamepad gamepad{this};
 
+    class Controller : public ConfigSection {
+     public:
+        explicit Controller(GameConfig *config) : ConfigSection(config, "controller") {}
+
+        Bool ModernNavigation = {this, "modern_navigation", true,
+            "Use the modern dual-stick controller navigation scheme. Legacy [gamepad] bindings are ignored while enabled."};
+
+        Float MovementDeadzone = {this, "movement_deadzone", 0.25f, &ValidateDeadzone,
+            "Radial deadzone for the left movement stick."};
+
+        Float LookDeadzone = {this, "look_deadzone", 0.25f, &ValidateDeadzone,
+            "Radial deadzone for the right look stick."};
+
+        Float LookYawSpeed = {this, "look_yaw_speed", 500.0f, &ValidateNonNegative,
+            "Look yaw speed in polar units per second at full stick deflection."};
+
+        Float LookPitchSpeed = {this, "look_pitch_speed", 300.0f, &ValidateNonNegative,
+            "Look pitch speed in polar units per second at full stick deflection."};
+
+        Float LookCurve = {this, "look_curve", 1.0f, &ValidateLookCurve,
+            "Response curve exponent for the look stick. Values above 1 make small deflections slower."};
+
+        Bool InvertLookY = {this, "invert_look_y", false,
+            "Invert vertical look on the right stick."};
+
+        Int PitchLimit = {this, "pitch_limit", 320, &ValidatePitchLimit,
+            "Maximum look pitch in polar units, limited to the mouse look range of 320."};
+
+        Float PointerSpeed = {this, "pointer_speed", 600.0f, &ValidateNonNegative,
+            "Virtual pointer speed in pixels per second at full stick deflection."};
+
+        Float PointerDeadzone = {this, "pointer_deadzone", 0.25f, &ValidateDeadzone,
+            "Radial deadzone for the pointer stick."};
+
+        Int MenuRepeatDelayMs = {this, "menu_repeat_delay_ms", 450, &ValidateNonNegativeInt,
+            "Delay before focus navigation starts repeating, in milliseconds."};
+
+        Int MenuRepeatIntervalMs = {this, "menu_repeat_interval_ms", 90, &ValidateNonNegativeInt,
+            "Interval between focus navigation repeats, in milliseconds."};
+
+     private:
+        static float ValidateDeadzone(float deadzone) {
+            if (!std::isfinite(deadzone))
+                return 0.25f;
+
+            return std::clamp(deadzone, 0.0f, 0.95f);
+        }
+        static float ValidateNonNegative(float value) {
+            if (!std::isfinite(value))
+                return 0.0f;
+
+            return std::max(value, 0.0f);
+        }
+        static float ValidateLookCurve(float curve) {
+            if (!std::isfinite(curve))
+                return 1.0f;
+
+            return std::clamp(curve, 0.25f, 4.0f);
+        }
+        static int ValidatePitchLimit(int limit) {
+            return std::clamp(limit, 0, 320);
+        }
+        static int ValidateNonNegativeInt(int value) {
+            return std::max(value, 0);
+        }
+    };
+
+    Controller controller{this};
+
     class Graphics : public ConfigSection {
      public:
         explicit Graphics(GameConfig *config): ConfigSection(config, "graphics") {}

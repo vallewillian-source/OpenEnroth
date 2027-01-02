@@ -1182,6 +1182,9 @@ void Game::gameLoop() {
         engine->_messageQueue->clear();
 
         pPartyActionQueue->uNumActions = 0;
+        if (keyboardInputHandler)
+            keyboardInputHandler->resetAnalogInput();
+        _application->component<GamepadController>()->reset();
 
         pTurnEngine->End(false);
         pParty->bTurnBasedModeOn = false; // Make sure turn engine and party turn based mode flag are in sync.

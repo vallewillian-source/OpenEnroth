@@ -2,7 +2,7 @@
 
 #include "Library/Platform/Interface/PlatformEvents.h"
 
-KeyboardController::KeyboardController() : PlatformEventFilter({EVENT_KEY_PRESS, EVENT_KEY_RELEASE}) {}
+KeyboardController::KeyboardController() : PlatformEventFilter({EVENT_KEY_PRESS, EVENT_KEY_RELEASE, EVENT_WINDOW_DEACTIVATE}) {}
 
 bool KeyboardController::isKeyPressedThisFrame(PlatformKey key) const {
     if (key == PlatformKey::KEY_NONE)
@@ -16,6 +16,12 @@ bool KeyboardController::isKeyDownThisFrame(PlatformKey key) const {
         return false;
 
     return _isKeyDown[key] || _isKeyPressedThisFrame[key];
+}
+
+bool KeyboardController::activationEvent(const PlatformWindowEvent *event) {
+    if (event->type == EVENT_WINDOW_DEACTIVATE)
+        reset();
+    return false;
 }
 
 bool KeyboardController::keyPressEvent(const PlatformKeyEvent *event) {

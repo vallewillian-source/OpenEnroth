@@ -1,11 +1,16 @@
 #include "GamepadController.h"
 
+#include <algorithm>
+
 #include "Library/Platform/Interface/PlatformEvents.h"
 
 GamepadController::GamepadController() : PlatformEventFilter({
     EVENT_GAMEPAD_KEY_PRESS,
     EVENT_GAMEPAD_KEY_RELEASE,
-    EVENT_GAMEPAD_AXIS
+    EVENT_GAMEPAD_AXIS,
+    EVENT_GAMEPAD_CONNECTED,
+    EVENT_GAMEPAD_DISCONNECTED,
+    EVENT_WINDOW_DEACTIVATE
 }) {}
 
 bool GamepadController::isKeyPressedThisFrame(PlatformKey key) const {
@@ -22,24 +27,50 @@ bool GamepadController::isKeyDownThisFrame(PlatformKey key) const {
     return _isKeyDown[key] || _isKeyPressedThisFrame[key];
 }
 
+bool GamepadController::activationEvent(const PlatformWindowEvent *event) {
+    if (event->type == EVENT_WINDOW_DEACTIVATE)
+        reset();
+    return false;
+}
+
+bool GamepadController::gamepadConnectionEvent(const PlatformGamepadEvent *event) {
+    if (event->type == EVENT_GAMEPAD_CONNECTED) {
+        if (_activeGamepad == nullptr)
+            trackActiveGamepad(event->gamepad);
+    } else if (event->type == EVENT_GAMEPAD_DISCONNECTED) {
+        if (event->gamepad == nullptr || event->gamepad == _activeGamepad) {
+            _activeGamepad = nullptr;
+            _connected = false;
+            reset();
+        }
+    }
+    return false;
+}
+
 bool GamepadController::gamepadKeyPressEvent(const PlatformGamepadKeyEvent *event) {
+    trackActiveGamepad(event->gamepad);
     keyPress(event->key);
     return false;
 }
 
 bool GamepadController::gamepadKeyReleaseEvent(const PlatformGamepadKeyEvent *event) {
+    trackActiveGamepad(event->gamepad);
     keyRelease(event->key);
     return false;
 }
 
 bool GamepadController::gamepadAxisEvent(const PlatformGamepadAxisEvent *event) {
+    trackActiveGamepad(event->gamepad);
+
     PlatformKey positiveKey = event->axis;
     PlatformKey negativeKey = PlatformKey::KEY_NONE;
     switch (event->axis) {
     case PlatformKey::KEY_GAMEPAD_LEFTSTICK_RIGHT:
+        _leftStickX = event->value;
         negativeKey = PlatformKey::KEY_GAMEPAD_LEFTSTICK_LEFT;
         break;
     case PlatformKey::KEY_GAMEPAD_LEFTSTICK_DOWN:
+        _leftStickY = event->value;
         negativeKey = PlatformKey::KEY_GAMEPAD_LEFTSTICK_UP;
         break;
     case PlatformKey::KEY_GAMEPAD_RIGHTSTICK_RIGHT:
@@ -51,7 +82,15 @@ bool GamepadController::gamepadAxisEvent(const PlatformGamepadAxisEvent *event) 
         negativeKey = PlatformKey::KEY_GAMEPAD_RIGHTSTICK_UP;
         break;
     case PlatformKey::KEY_GAMEPAD_L2:
+        _leftTrigger = std::clamp(event->value, 0.0f, 1.0f);
+        if (event->value >= 0.5f) {
+            keyPress(positiveKey);
+        } else {
+            keyRelease(positiveKey);
+        }
+        return false;
     case PlatformKey::KEY_GAMEPAD_R2:
+        _rightTrigger = std::clamp(event->value, 0.0f, 1.0f);
         if (event->value >= 0.5f) {
             keyPress(positiveKey);
         } else {
@@ -88,6 +127,14 @@ void GamepadController::keyRelease(PlatformKey key) {
         _isKeyDown[key] = false;
 }
 
+void GamepadController::trackActiveGamepad(const PlatformGamepad *gamepad) {
+    if (!gamepad)
+        return;
+
+    _activeGamepad = gamepad;
+    _connected = true;
+}
+
 void GamepadController::processMessages(PlatformEventHandler *eventHandler) {
     _isKeyPressedThisFrame.fill(false);
     ProxyEventLoop::processMessages(eventHandler);
@@ -96,6 +143,10 @@ void GamepadController::processMessages(PlatformEventHandler *eventHandler) {
 void GamepadController::reset() {
     _isKeyDown.fill(false);
     _isKeyPressedThisFrame.fill(false);
+    _leftStickX = 0.0f;
+    _leftStickY = 0.0f;
     _rightStickX = 0.0f;
     _rightStickY = 0.0f;
+    _leftTrigger = 0.0f;
+    _rightTrigger = 0.0f;
 }

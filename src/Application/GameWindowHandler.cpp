@@ -42,6 +42,10 @@
 
 #include "Utility/Streams/FileOutputStream.h"
 
+static bool modernControllerNavigationEnabled() {
+    return engine && engine->config && engine->config->controller.ModernNavigation.value();
+}
+
 static char PlatformKeyToChar(PlatformKey key, PlatformModifiers mods) {
     if (key >= PlatformKey::KEY_DIGIT_0 && key <= PlatformKey::KEY_DIGIT_9) {
         return std::to_underlying(key) - std::to_underlying(PlatformKey::KEY_DIGIT_0) + '0';
@@ -401,6 +405,9 @@ void GameWindowHandler::OnActivated() {
 }
 
 void GameWindowHandler::OnDeactivated() {
+    if (keyboardInputHandler)
+        keyboardInputHandler->resetAnalogInput();
+
     if (!(engineFlags & ENGINE_APP_INACTIVE)) {
         // dword_4E98BC_bApplicationActive = 0;
 
@@ -627,16 +634,21 @@ bool GameWindowHandler::gamepadConnectionEvent(const PlatformGamepadEvent *event
 }
 
 bool GameWindowHandler::gamepadKeyPressEvent(const PlatformGamepadKeyEvent *event) {
-    handleKeyPress(event->key, 0, false);
+    if (!modernControllerNavigationEnabled())
+        handleKeyPress(event->key, 0, false);
     return false;
 }
 
 bool GameWindowHandler::gamepadKeyReleaseEvent(const PlatformGamepadKeyEvent *event) {
-    handleKeyRelease(event->key);
+    if (!modernControllerNavigationEnabled())
+        handleKeyRelease(event->key);
     return false;
 }
 
 bool GameWindowHandler::gamepadAxisEvent(const PlatformGamepadAxisEvent *event) {
+    if (modernControllerNavigationEnabled())
+        return false;
+
     // Mouse-look consumes the right stick as continuous camera input. Don't also interpret it as discrete game actions.
     if (mouse && mouse->_mouseLook == Io::Mouse::MouseLookState::Enabled &&
         event->axis >= PlatformKey::KEY_GAMEPAD_RIGHTSTICK_LEFT && event->axis <= PlatformKey::KEY_GAMEPAD_RIGHTSTICK_DOWN)
