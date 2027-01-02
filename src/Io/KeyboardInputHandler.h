@@ -2,7 +2,9 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 
+#include "Io/AnalogInput.h"
 #include "Io/KeyboardController.h"
 #include "Io/GamepadController.h"
 #include "Io/KeyboardActionMapping.h"
@@ -13,6 +15,7 @@
 
 #include "Utility/IndexedArray.h"
 
+class GameConfig;
 class GUIWindow;
 
 enum class WindowInputStatus : int32_t {
@@ -28,10 +31,11 @@ namespace Io {
 class KeyboardInputHandler {
  public:
     KeyboardInputHandler(KeyboardController *keyboardController, GamepadController *gamepadController,
-                         std::shared_ptr<KeyboardActionMapping> actionMapping) {
+                         std::shared_ptr<KeyboardActionMapping> actionMapping, std::shared_ptr<GameConfig> config) {
         this->keyboardController = keyboardController;
         this->gamepadController = gamepadController;
         this->actionMapping = actionMapping;
+        _config = std::move(config);
 
         lastKeyPressed = PlatformKey::KEY_NONE;
         inputType = TEXT_INPUT_NONE;
@@ -47,6 +51,7 @@ class KeyboardInputHandler {
     bool IsCastOnClickToggled() const;
 
     void GenerateInputActions();
+    void resetAnalogInput();
 
     inline PlatformKey LastPressedKey() const {
         return lastKeyPressed;
@@ -76,9 +81,20 @@ class KeyboardInputHandler {
     void ProcessPausedAction(InputAction action);
     void ProcessGameplayAction(InputAction action);
 
+    /**
+     * Updates the per-frame analog state and applies analog look rotation.
+     *
+     * @param isPaused                  Whether the game timer is paused.
+     */
+    void updateAnalogInput(bool isPaused);
+
     KeyboardController *keyboardController = nullptr;
     GamepadController *gamepadController = nullptr;
     std::shared_ptr<KeyboardActionMapping> actionMapping;
+    std::shared_ptr<GameConfig> _config;
+    AnalogInput _analogInput;
+    float _lookRemainderYaw = 0.0f;
+    float _lookRemainderPitch = 0.0f;
 
     PlatformKey lastKeyPressed = PlatformKey::KEY_NONE;
     IndexedArray<Duration, INPUT_ACTION_FIRST_VALID, INPUT_ACTION_LAST_VALID> _repeatTimers;

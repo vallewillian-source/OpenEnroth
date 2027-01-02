@@ -44,6 +44,8 @@
 #include "Engine/Resources/LOD.h"
 #include "Engine/SaveLoad.h"
 
+#include "Io/AnalogInput.h"
+
 #include "GUI/GUIProgressBar.h"
 
 #include "Media/Audio/AudioPlayer.h"
@@ -1456,6 +1458,35 @@ void BLV_ProcessPartyActions() { // could this be combined with odm process acti
                 break;
             default:
                 break;
+        }
+    }
+
+    if (currentAnalogInput.moveActive) {
+        bool analogMovementAllowed = true;
+        if (pParty->bTurnBasedModeOn) {
+            analogMovementAllowed = pTurnEngine->turn_stage != TE_WAIT &&
+                                    pTurnEngine->turn_stage != TE_ATTACK &&
+                                    pTurnEngine->uActionPointsLeft > 0;
+            if (analogMovementAllowed)
+                pTurnEngine->uActionPointsLeft -= 26;
+        }
+
+        if (analogMovementAllowed) {
+            float sin_y = TrigLUT.sin(pParty->_viewYaw);
+            float cos_y = TrigLUT.cos(pParty->_viewYaw);
+            float dirX = cos_y * currentAnalogInput.moveY + sin_y * currentAnalogInput.moveX;
+            float dirY = sin_y * currentAnalogInput.moveY - cos_y * currentAnalogInput.moveX;
+
+            bool running = pParty->uFlags2 & PARTY_FLAGS_2_RUNNING;
+            float speed = pParty->walkSpeed * fWalkSpeedMultiplier * currentAnalogInput.moveMagnitude * (running ? 2.0f : 1.0f);
+            pParty->velocity.x += dirX * speed;
+            pParty->velocity.y += dirY * speed;
+
+            if (running) {
+                party_running_flag = true;
+            } else {
+                party_walking_flag = true;
+            }
         }
     }
 

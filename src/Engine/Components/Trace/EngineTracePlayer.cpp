@@ -14,6 +14,7 @@
 
 #include "Io/KeyboardController.h"
 #include "Io/GamepadController.h"
+#include "Io/KeyboardInputHandler.h"
 
 #include "Core/Trace/PaintEvent.h"
 #include "Core/Trace/EventTrace.h"
@@ -63,6 +64,8 @@ void EngineTracePlayer::playTrace(EngineController *game, const EngineTraceRecor
     component<EngineDeterministicComponent>()->restart(frameTimeMs, rngType);
     component<KeyboardController>()->reset();
     component<GamepadController>()->reset(); // Reset all pressed buttons.
+    if (keyboardInputHandler)
+        keyboardInputHandler->resetAnalogInput();
 
     if (postLoadCallback)
         postLoadCallback();

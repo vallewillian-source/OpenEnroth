@@ -26,6 +26,7 @@ class KeyboardController: public PlatformEventFilter, public ProxyEventLoop {
     void reset();
 
  private:
+    virtual bool activationEvent(const PlatformWindowEvent *event) override;
     virtual bool keyPressEvent(const PlatformKeyEvent *event) override;
     virtual bool keyReleaseEvent(const PlatformKeyEvent *event) override;
     virtual void processMessages(PlatformEventHandler *eventHandler) override;

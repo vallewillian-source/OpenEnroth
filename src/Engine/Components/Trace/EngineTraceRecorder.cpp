@@ -12,6 +12,7 @@
 
 #include "Io/KeyboardController.h"
 #include "Io/GamepadController.h"
+#include "Io/KeyboardInputHandler.h"
 
 #include "Core/Trace/EventTrace.h"
 
@@ -51,6 +52,8 @@ void EngineTraceRecorder::startRecording(EngineController *game, const Blob &sav
     // buttons and does all kinds of weird stuff.
     component<KeyboardController>()->reset();
     component<GamepadController>()->reset();
+    if (keyboardInputHandler)
+        keyboardInputHandler->resetAnalogInput();
 
     engine->config->graphics.FPSLimit.setValue(0);
     game->goToMainMenu(); // This might call into a random engine.
