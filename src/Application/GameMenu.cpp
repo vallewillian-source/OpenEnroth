@@ -393,7 +393,8 @@ void Menu::MenuLoop() {
         render->BeginScene2D();
         engine->DrawGUI();
         GUI_UpdateWindows();
-        engine->_statusBar->draw();
+        if (!render->isFullscreenHud())
+            engine->_statusBar->draw();
         mouse->DrawCursor();
         render->Present();
 

@@ -35,6 +35,8 @@
 
 #include "GUI/GUIButton.h"
 #include "GUI/GUIMessageQueue.h"
+#include "GUI/Hud/FollowersPanel.h"
+#include "GUI/Hud/LibraryPanel.h"
 #include "GUI/UI/UICharacter.h"
 #include "GUI/UI/UIPopup.h"
 
@@ -1773,6 +1775,20 @@ void GameUI_DrawNPCPopup(int _this) { // PopupWindowForBenefitAndJoinText
 void UI_OnMouseRightClick(Pointi mousePos) {
     unsigned int pX = mousePos.x;
     unsigned int pY = mousePos.y;
+
+    if (GameUI_HudPanelsActive()) {
+        HudLayout layout = currentHudLayout();
+        FollowerHit followerHit = FollowersPanel::hitTest(layout, mousePos);
+        if (followerHit.kind == FollowerHitKind::FOLLOWER_HIT_PORTRAIT) {
+            if (current_screen_type == SCREEN_GAME)
+                GameUI_DrawNPCPopup(followerHit.slot);
+            return;
+        }
+        if (followerHit.kind != FollowerHitKind::FOLLOWER_HIT_NONE)
+            return;
+        if (LibraryPanel::hitTest(layout, mousePos).kind != LibraryHitKind::LIBRARY_HIT_NONE)
+            return;
+    }
 
     switch (current_screen_type) {
         case SCREEN_CASTING: {

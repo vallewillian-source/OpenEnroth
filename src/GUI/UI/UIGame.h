@@ -9,6 +9,28 @@
 #include "GUI/Hud/HudLayout.h"
 
 HudLayout currentHudLayout();
+
+/**
+ * @return                          Whether the fullscreen follower and library panels are drawn and interactive.
+ */
+bool GameUI_HudPanelsActive();
+void GameUI_DrawRightColumn();
+
+/**
+ * Handles a left click on the fullscreen follower or library panel.
+ *
+ * @param logical                       Point in logical click units.
+ * @return                          Whether the point is inside a panel and the click was consumed.
+ */
+bool GameUI_HandleHudPanelClick(Pointi logical);
+
+/**
+ * Writes the hover hint of the fullscreen follower or library panel, or clears it over panel background.
+ *
+ * @param logical                       Point in logical click units.
+ * @return                          Whether the point is inside a panel and the hint was handled.
+ */
+bool GameUI_WriteHudPanelHint(Pointi logical);
 void GameUI_LoadPlayerPortraitsAndVoices();
 void GameUI_ReloadPlayerPortraits(int player_id, int face_id);
 void GameUI_WritePointedObjectStatusString();

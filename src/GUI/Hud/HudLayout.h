@@ -116,6 +116,65 @@ class HudLayout {
     [[nodiscard]] HudPieceRects followerPortrait(int index) const;
 
     /**
+     * @return                          Rects of the 68x28 follower scroll up arrow, or empty rects when not shown.
+     */
+    [[nodiscard]] HudPieceRects followerArrowUp() const;
+
+    /**
+     * @return                          Rects of the 68x28 follower scroll down arrow, or empty rects when not shown.
+     */
+    [[nodiscard]] HudPieceRects followerArrowDown() const;
+
+    /**
+     * @return                          Rects of the 216x10 library shelf under the books, or empty rects.
+     */
+    [[nodiscard]] HudPieceRects libraryShelf() const;
+
+    /**
+     * @param index                     Book index, from 0 on the left to 4.
+     * @return                          Rects of the 40x112 library book, or empty rects when not shown.
+     */
+    [[nodiscard]] HudPieceRects libraryBook(int index) const;
+
+    /**
+     * @param index                     Book index, from 0 on the left to 4.
+     * @return                          Rects of the 52x124 book highlight or notice overlay, or empty rects.
+     */
+    [[nodiscard]] HudPieceRects libraryBookOverlay(int index) const;
+
+    /**
+     * @return                          Rects of the 24x24 food icon, or empty rects when the library is hidden.
+     */
+    [[nodiscard]] HudPieceRects libraryFood() const;
+
+    /**
+     * @return                          Rects of the food counter text area, or empty rects when the library is hidden.
+     */
+    [[nodiscard]] HudPieceRects libraryFoodValue() const;
+
+    /**
+     * @return                          Rects of the 24x24 gold icon, or empty rects when the library is hidden.
+     */
+    [[nodiscard]] HudPieceRects libraryGold() const;
+
+    /**
+     * @return                          Rects of the gold counter text area, or empty rects when the library is hidden.
+     */
+    [[nodiscard]] HudPieceRects libraryGoldValue() const;
+
+    /**
+     * @param index                     Action button index, from 0 on the left to 3.
+     * @return                          Rects of the 48x40 action button, or empty rects when the library is hidden.
+     */
+    [[nodiscard]] HudPieceRects libraryAction(int index) const;
+
+    /**
+     * @param index                     Action button index, from 0 on the left to 3.
+     * @return                          Rects of the 32x32 action icon inside the button, or empty rects.
+     */
+    [[nodiscard]] HudPieceRects libraryActionIcon(int index) const;
+
+    /**
      * @param art                       Rectangle in panels layer pixels.
      * @return                          Same rectangle in logical click units.
      */
@@ -128,8 +187,10 @@ class HudLayout {
 
  private:
     [[nodiscard]] HudPieceRects rectFromReference(const Recti &reference, bool rightAligned) const;
+    [[nodiscard]] HudPieceRects panelSubRect(HudPanel panel, const Recti &relative) const;
+    [[nodiscard]] HudPieceRects followerArrowAt(int arrowIndex) const;
     [[nodiscard]] bool isPanelShown(HudPanel panel, const Recti &art) const;
-    [[nodiscard]] bool collapsesForScreen(const Recti &art) const;
+    [[nodiscard]] bool collapsesForScreen() const;
 
  private:
     HudLayoutInput _input;

@@ -47,9 +47,12 @@
 #include "GUI/UI/Books/LloydsBook.h"
 #include "GUI/UI/Books/TownPortalBook.h"
 #include "GUI/UI/UICharacter.h"
+#include "GUI/UI/UIDialogue.h"
 #include "GUI/UI/UIHouses.h"
 #include "GUI/UI/UIStatusBar.h"
 #include "GUI/UI/UISpellbook.h"
+#include "GUI/Hud/FollowersPanel.h"
+#include "GUI/Hud/LibraryPanel.h"
 #include "GUI/Hud/StatusPanel.h"
 
 #include "Io/InputEnumFunctions.h"
@@ -658,7 +661,10 @@ static HudInternalScreen hudInternalScreenForCurrentScreen() {
     case SCREEN_NPC_DIALOGUE:
     case SCREEN_HOUSE:
     case SCREEN_CHARACTERS:
+    case SCREEN_SHOP_INVENTORY:
     case SCREEN_CHANGE_LOCATION:
+    case SCREEN_INPUT_BLV:
+    case SCREEN_CASTING:
         return HudInternalScreen::HUD_INTERNAL_SCREEN_RIGHT_PANEL;
     default:
         return HudInternalScreen::HUD_INTERNAL_SCREEN_NONE;
@@ -690,7 +696,17 @@ static StatusPanel &gameStatusPanel() {
     return panel;
 }
 
-class StatusPanelDrawTarget final : public HudDrawTarget {
+static FollowersPanel &gameFollowersPanel() {
+    static FollowersPanel panel(gameHudSkin());
+    return panel;
+}
+
+static LibraryPanel &gameLibraryPanel() {
+    static LibraryPanel panel(gameHudSkin());
+    return panel;
+}
+
+class HudPanelDrawTarget final : public HudDrawTarget {
  public:
     virtual void drawImage(const RgbaImage &image, const Recti &srcRect, const Recti &dstRect, Color tint) override {
         render->DrawPanelImage(image, srcRect, dstRect, tint);
@@ -806,7 +822,7 @@ void GameUI_DrawStatusPanel() {
         views[i] = buildStatusSlotView(i);
 
     render->BeginPanelLayer();
-    StatusPanelDrawTarget target;
+    HudPanelDrawTarget target;
     gameStatusPanel().draw(layout, std::span<const StatusSlotView>(views.data(), count), target);
     render->EndPanelLayer();
 }
@@ -833,10 +849,7 @@ Recti GameUI_TurnOverlayAnchor() {
     return layout.panel(HudPanel::HUD_PANEL_STATUS).logical;
 }
 
-//----- (0041AD6E) --------------------------------------------------------
-void GameUI_DrawRightPanelItems() {
-    if (isFullscreenGameplay())
-        return;
+static void updateBookFlashState() {
     if (bookFlashTimer > pParty->GetPlayingTime())
         bookFlashTimer = {};
 
@@ -844,6 +857,13 @@ void GameUI_DrawRightPanelItems() {
         bookFlashTimer = pParty->GetPlayingTime();
         bookFlashState = !bookFlashState;
     }
+}
+
+//----- (0041AD6E) --------------------------------------------------------
+void GameUI_DrawRightPanelItems() {
+    if (isFullscreenGameplay())
+        return;
+    updateBookFlashState();
 
     if (bookFlashState && current_screen_type != SCREEN_REST) {
         if (bFlashQuestBook)
@@ -876,7 +896,7 @@ static std::string toCompactString(int value) {
 
 //----- (0041AEBB) --------------------------------------------------------
 void GameUI_DrawFoodAndGold() {
-    if (isFullscreenGameplay())
+    if (render->isFullscreenHud())
         return;
 
     int text_y;
@@ -889,6 +909,261 @@ void GameUI_DrawFoodAndGold() {
         // force to render all queued text now so it wont be delayed and drawn over things it isn't supposed to, like item in hand or nuklear
         render->EndTextNew();
     }
+}
+
+struct LibraryBookEntry {
+    UIMessageType message;
+    WindowType windowType;
+    LstrId label;
+};
+
+struct LibraryActionEntry {
+    UIMessageType message;
+    LstrId label;
+};
+
+static constexpr std::array<LibraryBookEntry, LibraryPanel::BOOK_COUNT> libraryBookEntries = {{
+    {UIMSG_OpenQuestBook, WINDOW_QUEST_BOOK, LSTR_CURRENT_QUESTS},
+    {UIMSG_OpenAutonotes, WINDOW_AUTONOTES_BOOK, LSTR_AUTO_NOTES},
+    {UIMSG_OpenMapBook, WINDOW_MAPS_BOOK, LSTR_MAPS},
+    {UIMSG_OpenCalendar, WINDOW_CALENDAR_BOOK, LSTR_CALENDAR},
+    {UIMSG_OpenHistoryBook, WINDOW_JOURNAL_BOOK, LSTR_HISTORY},
+}};
+
+static constexpr std::array<LibraryActionEntry, LibraryPanel::ACTION_COUNT> libraryActionEntries = {{
+    {UIMSG_SpellBookWindow, LSTR_CAST_SPELL},
+    {UIMSG_RestWindow, LSTR_REST},
+    {UIMSG_QuickReference, LSTR_QUICK_REFERENCE},
+    {UIMSG_GameMenuButton, LSTR_GAME_OPTIONS},
+}};
+
+static bool isOverInternalScreenControl(Pointi logical) {
+    for (GUIWindow *window : lWindowList) {
+        if (window == pPrimaryWindow.get())
+            continue;
+
+        for (GUIButton *button : window->vButtons) {
+            if (button->uButtonType == BUTTON_TYPE_CHARACTER) {
+                if (button->containsOval(logical))
+                    return true;
+            } else if (button->Contains(logical)) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void scrollHirelings(int direction) {
+    FlatHirelings hirelings;
+    hirelings.Prepare();
+    const int maxScroll = std::max(0, static_cast<int>(hirelings.Size()) - 2);
+    const int next = std::clamp(pParty->hirelingScrollPosition + direction, 0, maxScroll);
+    if (next == pParty->hirelingScrollPosition)
+        return;
+
+    pParty->hirelingScrollPosition = next;
+    pAudioPlayer->playUISound(SOUND_StartMainChoice02);
+}
+
+static void drawLibraryValue(const HudPieceRects &rect, std::string_view text) {
+    if (rect.logical.isEmpty())
+        return;
+
+    const Recti logical = render->logicalRect();
+    const Recti frame(Pointi(), logical.size());
+    GUIWindow::DrawText(assets->pFontSmallnum.get(), rect.logical.topLeft(), hudPalette.Ivory, text, frame,
+                        logical.y + logical.h, colorTable.Black);
+}
+
+bool GameUI_HudPanelsActive() {
+    if (!render || !render->isFullscreenHud() || !pParty)
+        return false;
+
+    switch (current_screen_type) {
+    case SCREEN_MENU:
+    case SCREEN_OPTIONS:
+    case SCREEN_SAVEGAME:
+    case SCREEN_LOADGAME:
+    case SCREEN_VIDEO_OPTIONS:
+    case SCREEN_KEYBOARD_OPTIONS:
+    case SCREEN_PARTY_CREATION:
+    case SCREEN_VIDEO:
+        return false;
+    default:
+        return true;
+    }
+}
+
+void GameUI_DrawRightColumn() {
+    if (!GameUI_HudPanelsActive())
+        return;
+
+    updateBookFlashState();
+
+    HudLayout layout = currentHudLayout();
+    const HudPieceRects followersArea = layout.panel(HudPanel::HUD_PANEL_FOLLOWERS);
+    const HudPieceRects libraryArea = layout.panel(HudPanel::HUD_PANEL_LIBRARY);
+    if (followersArea.art.isEmpty() && libraryArea.art.isEmpty())
+        return;
+
+    const Pointi mouseLogical = mouse->position();
+    const FollowerHit followerHover = FollowersPanel::hitTest(layout, mouseLogical);
+    const LibraryHit libraryHover = LibraryPanel::hitTest(layout, mouseLogical);
+
+    std::array<FollowerSlotView, 2> followerViews = {};
+    std::array<std::shared_ptr<GraphicsImage>, 2> portraitImages;
+    std::array<std::shared_ptr<GraphicsImage>, 2> sacrificeImages;
+    FlatHirelings hirelings;
+    hirelings.Prepare();
+    const int scroll = pParty->hirelingScrollPosition;
+    const int followerCount = layout.followerPortraitCount();
+    for (int i = 0; i < followerCount; ++i) {
+        const int index = scroll + i;
+        if (index >= static_cast<int>(hirelings.Size()))
+            continue;
+
+        NPCData *npc = hirelings.Get(index);
+        portraitImages[i] = assets->getIcon(fmt::format("NPC{:03}", npc->portraitId));
+        if (portraitImages[i])
+            followerViews[i].portrait = &portraitImages[i]->rgba();
+
+        if (!hirelings.IsFollower(index)) {
+            NPCSacrificeStatus *sacrifice = hirelings.GetSacrificeStatus(index);
+            if (sacrifice && sacrifice->inProgress) {
+                sacrificeImages[i] = pIconsFrameTable->animationFrame(
+                    pIconsFrameTable->animationId("spell96"), sacrifice->elapsedTime);
+                if (sacrificeImages[i])
+                    followerViews[i].sacrificeFrame = &sacrificeImages[i]->rgba();
+            }
+        }
+
+        const bool inConversation = current_screen_type == SCREEN_NPC_DIALOGUE && speakingNpcId < 0 &&
+            -speakingNpcId - 1 == index;
+        followerViews[i].highlighted = inConversation ||
+            (followerHover.kind == FollowerHitKind::FOLLOWER_HIT_PORTRAIT && followerHover.slot == i);
+    }
+
+    const int maxScroll = std::max(0, static_cast<int>(hirelings.Size()) - 2);
+    FollowerArrowView up;
+    up.enabled = scroll > 0;
+    up.highlighted = up.enabled && followerHover.kind == FollowerHitKind::FOLLOWER_HIT_ARROW_UP;
+    FollowerArrowView down;
+    down.enabled = scroll < maxScroll;
+    down.highlighted = down.enabled && followerHover.kind == FollowerHitKind::FOLLOWER_HIT_ARROW_DOWN;
+
+    std::array<LibraryBookView, LibraryPanel::BOOK_COUNT> bookViews = {};
+    const bool booksScreen = current_screen_type == SCREEN_BOOKS && pGUIWindow_CurrentMenu;
+    const bool flashOn = bookFlashState && current_screen_type != SCREEN_REST;
+    for (int i = 0; i < LibraryPanel::BOOK_COUNT; ++i) {
+        const bool open = booksScreen && pGUIWindow_CurrentMenu->eWindowType == libraryBookEntries[i].windowType;
+        bookViews[i].selected = open || (libraryHover.kind == LibraryHitKind::LIBRARY_HIT_BOOK && libraryHover.index == i);
+        const bool notice = (i == 0 && bFlashQuestBook) || (i == 1 && bFlashAutonotesBook) || (i == 4 && bFlashHistoryBook);
+        bookViews[i].notice = notice && flashOn;
+    }
+
+    std::array<LibraryActionView, LibraryPanel::ACTION_COUNT> actionViews = {};
+    for (int i = 0; i < LibraryPanel::ACTION_COUNT; ++i)
+        actionViews[i].highlighted = libraryHover.kind == LibraryHitKind::LIBRARY_HIT_ACTION && libraryHover.index == i;
+
+    render->BeginPanelLayer();
+    HudPanelDrawTarget target;
+    if (!followersArea.art.isEmpty())
+        gameFollowersPanel().draw(layout, followerViews, up, down, target);
+    if (!libraryArea.art.isEmpty())
+        gameLibraryPanel().draw(layout, bookViews, actionViews, target);
+    render->EndPanelLayer();
+
+    if (!libraryArea.art.isEmpty()) {
+        drawLibraryValue(layout.libraryFoodValue(), toCompactString(pParty->GetFood()));
+        drawLibraryValue(layout.libraryGoldValue(), toCompactString(pParty->GetGold()));
+    }
+}
+
+bool GameUI_HandleHudPanelClick(Pointi logical) {
+    if (!GameUI_HudPanelsActive() || pGUIWindow_CastTargetedSpell)
+        return false;
+    if (isOverInternalScreenControl(logical))
+        return false;
+
+    HudLayout layout = currentHudLayout();
+    const FollowerHit followerHit = FollowersPanel::hitTest(layout, logical);
+    if (followerHit.kind != FollowerHitKind::FOLLOWER_HIT_NONE) {
+        if (followerHit.kind == FollowerHitKind::FOLLOWER_HIT_PORTRAIT) {
+            engine->_messageQueue->clear();
+            engine->_messageQueue->addMessageCurrentFrame(
+                followerHit.slot == 0 ? UIMSG_StartHireling1Dialogue : UIMSG_StartHireling2Dialogue, 0, 0);
+        } else if (followerHit.kind == FollowerHitKind::FOLLOWER_HIT_ARROW_UP) {
+            scrollHirelings(-1);
+        } else if (followerHit.kind == FollowerHitKind::FOLLOWER_HIT_ARROW_DOWN) {
+            scrollHirelings(1);
+        }
+        return true;
+    }
+
+    const LibraryHit libraryHit = LibraryPanel::hitTest(layout, logical);
+    if (libraryHit.kind == LibraryHitKind::LIBRARY_HIT_NONE)
+        return false;
+
+    if (libraryHit.kind == LibraryHitKind::LIBRARY_HIT_BOOK) {
+        engine->_messageQueue->clear();
+        engine->_messageQueue->addMessageCurrentFrame(libraryBookEntries[libraryHit.index].message, 0, 0);
+    } else if (libraryHit.kind == LibraryHitKind::LIBRARY_HIT_ACTION) {
+        engine->_messageQueue->clear();
+        engine->_messageQueue->addMessageCurrentFrame(libraryActionEntries[libraryHit.index].message, 0, 0);
+    } else if (libraryHit.kind == LibraryHitKind::LIBRARY_HIT_FOOD) {
+        GameUI_handleHintMessage(UIMSG_ShowStatus_Food, 0);
+    } else if (libraryHit.kind == LibraryHitKind::LIBRARY_HIT_GOLD) {
+        GameUI_handleHintMessage(UIMSG_ShowStatus_Funds, 0);
+    }
+    return true;
+}
+
+bool GameUI_WriteHudPanelHint(Pointi logical) {
+    if (!GameUI_HudPanelsActive())
+        return false;
+    if (isOverInternalScreenControl(logical))
+        return false;
+
+    HudLayout layout = currentHudLayout();
+    const FollowerHit followerHit = FollowersPanel::hitTest(layout, logical);
+    if (followerHit.kind != FollowerHitKind::FOLLOWER_HIT_NONE) {
+        if (followerHit.kind == FollowerHitKind::FOLLOWER_HIT_PORTRAIT) {
+            FlatHirelings hirelings;
+            hirelings.Prepare();
+            const int index = pParty->hirelingScrollPosition + followerHit.slot;
+            if (index < static_cast<int>(hirelings.Size()))
+                engine->_statusBar->setPermanent(NameAndTitle(hirelings.Get(index)));
+            else
+                engine->_statusBar->clearPermanent();
+        } else {
+            engine->_statusBar->clearPermanent();
+        }
+        return true;
+    }
+
+    const LibraryHit libraryHit = LibraryPanel::hitTest(layout, logical);
+    if (libraryHit.kind == LibraryHitKind::LIBRARY_HIT_NONE)
+        return false;
+
+    switch (libraryHit.kind) {
+    case LibraryHitKind::LIBRARY_HIT_BOOK:
+        engine->_statusBar->setPermanent(localization->str(libraryBookEntries[libraryHit.index].label));
+        break;
+    case LibraryHitKind::LIBRARY_HIT_ACTION:
+        engine->_statusBar->setPermanent(localization->str(libraryActionEntries[libraryHit.index].label));
+        break;
+    case LibraryHitKind::LIBRARY_HIT_FOOD:
+        GameUI_handleHintMessage(UIMSG_ShowStatus_Food, 0);
+        break;
+    case LibraryHitKind::LIBRARY_HIT_GOLD:
+        GameUI_handleHintMessage(UIMSG_ShowStatus_Funds, 0);
+        break;
+    default:
+        engine->_statusBar->clearPermanent();
+        break;
+    }
+    return true;
 }
 
 //----- (0041B0C9) --------------------------------------------------------
@@ -980,6 +1255,11 @@ void GameUI_WritePointedObjectStatusString() {
     Recti logical = render->logicalRect();
     if (!logical.contains(Pointi(pX, pY)))
         return;
+
+    if (render->isFullscreenHud() && GameUI_WriteHudPanelHint(mousePos)) {
+        uLastPointedObjectID = Pid::dummy();
+        return;
+    }
 
     auto shouldMirror = [&](GUIWindow *pWindow) -> bool {
         if (pWindow->eWindowType != WINDOW_DIALOGUE)
@@ -1137,6 +1417,9 @@ void GameUI_WritePointedObjectStatusString() {
         // else if inventory
 
         for (GUIWindow *pWindow : lWindowList) {
+            if (render->isFullscreenHud() && pWindow == pPrimaryWindow.get())
+                break;
+
             if (pWindow->Contains(pX, pY)) {
                 for (GUIButton *pButton : pWindow->vButtons) {
                     switch (pButton->uButtonType) {
@@ -1227,7 +1510,7 @@ void GameUI_WritePointedObjectStatusString() {
     }
 
     // no windows active -outside of game screen area only
-    if (!lWindowList.empty()) {
+    if (!render->isFullscreenHud() && !lWindowList.empty()) {
         GUIWindow *win = lWindowList.back();
         if (win->Contains(pX, pY)) {
             // TODO(pskelton): this looks duplicated extract

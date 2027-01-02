@@ -29,7 +29,9 @@ static constexpr int followerPortraitOffsetX = 8;
 static constexpr int followerPortraitOffsetY = 8;
 static constexpr int followerPortraitWidth = 126;
 static constexpr int followerPortraitHeight = 146;
-static constexpr int followerArrowsHeight = 28;
+static constexpr int followerArrowWidth = 68;
+static constexpr int followerArrowHeight = 28;
+static constexpr int followerArrowStep = 74;
 static constexpr int followerGap = 8;
 static constexpr int followerReferenceBottom = 804;
 
@@ -37,6 +39,32 @@ static constexpr int libraryX = 1648;
 static constexpr int libraryY = 820;
 static constexpr int libraryWidth = 248;
 static constexpr int libraryHeight = 236;
+static constexpr int libraryMargin = 16;
+static constexpr int libraryBookCount = 5;
+static constexpr int libraryBookWidth = 40;
+static constexpr int libraryBookHeight = 112;
+static constexpr int libraryBookStep = 44;
+static constexpr int libraryBookOverlayOffset = 6;
+static constexpr int libraryBookOverlayWidth = 52;
+static constexpr int libraryBookOverlayHeight = 124;
+static constexpr int libraryShelfY = 128;
+static constexpr int libraryShelfWidth = 216;
+static constexpr int libraryShelfHeight = 10;
+static constexpr int libraryRowY = 148;
+static constexpr int libraryIconSize = 24;
+static constexpr int libraryValueOffsetX = 30;
+static constexpr int libraryValueOffsetY = 0;
+static constexpr int libraryValueWidth = 74;
+static constexpr int libraryValueHeight = 24;
+static constexpr int libraryGoldOffsetX = 128;
+static constexpr int libraryActionCount = 4;
+static constexpr int libraryActionY = 180;
+static constexpr int libraryActionWidth = 48;
+static constexpr int libraryActionHeight = 40;
+static constexpr int libraryActionStep = 56;
+static constexpr int libraryActionIconOffsetX = 8;
+static constexpr int libraryActionIconOffsetY = 4;
+static constexpr int libraryActionIconSize = 32;
 
 static constexpr int minimapX = 1556;
 static constexpr int minimapY = 24;
@@ -68,7 +96,7 @@ static Recti panelReference(HudPanel panel, int memberCount, int followerCount) 
             // One portrait is one 170 px row shorter and stays anchored to the same 804 px bottom edge, which keeps
             // the 16 px gap above the library.
             const int height = followerMargin + followerCount * followerFrameHeight +
-                (followerCount - 1) * followerGap + followerGap + followerArrowsHeight + followerMargin;
+                (followerCount - 1) * followerGap + followerGap + followerArrowHeight + followerMargin;
             return Recti(referenceWidth - rightMargin - followerWidth, followerReferenceBottom - height,
                          followerWidth, height);
         }
@@ -184,6 +212,72 @@ HudPieceRects HudLayout::followerPortrait(int index) const {
     return rects;
 }
 
+HudPieceRects HudLayout::followerArrowUp() const {
+    return followerArrowAt(0);
+}
+
+HudPieceRects HudLayout::followerArrowDown() const {
+    return followerArrowAt(1);
+}
+
+HudPieceRects HudLayout::libraryShelf() const {
+    return panelSubRect(HUD_PANEL_LIBRARY, Recti(libraryMargin, libraryShelfY, libraryShelfWidth, libraryShelfHeight));
+}
+
+HudPieceRects HudLayout::libraryBook(int index) const {
+    if (index < 0 || index >= libraryBookCount)
+        return {};
+    return panelSubRect(HUD_PANEL_LIBRARY,
+                        Recti(libraryMargin + index * libraryBookStep, libraryMargin, libraryBookWidth, libraryBookHeight));
+}
+
+HudPieceRects HudLayout::libraryBookOverlay(int index) const {
+    if (index < 0 || index >= libraryBookCount)
+        return {};
+    return panelSubRect(HUD_PANEL_LIBRARY,
+                        Recti(libraryMargin + index * libraryBookStep - libraryBookOverlayOffset,
+                              libraryMargin - libraryBookOverlayOffset,
+                              libraryBookOverlayWidth, libraryBookOverlayHeight));
+}
+
+HudPieceRects HudLayout::libraryFood() const {
+    return panelSubRect(HUD_PANEL_LIBRARY, Recti(libraryMargin, libraryRowY, libraryIconSize, libraryIconSize));
+}
+
+HudPieceRects HudLayout::libraryFoodValue() const {
+    return panelSubRect(HUD_PANEL_LIBRARY,
+                        Recti(libraryMargin + libraryValueOffsetX, libraryRowY + libraryValueOffsetY,
+                              libraryValueWidth, libraryValueHeight));
+}
+
+HudPieceRects HudLayout::libraryGold() const {
+    return panelSubRect(HUD_PANEL_LIBRARY,
+                        Recti(libraryGoldOffsetX, libraryRowY, libraryIconSize, libraryIconSize));
+}
+
+HudPieceRects HudLayout::libraryGoldValue() const {
+    return panelSubRect(HUD_PANEL_LIBRARY,
+                        Recti(libraryGoldOffsetX + libraryValueOffsetX, libraryRowY + libraryValueOffsetY,
+                              libraryValueWidth, libraryValueHeight));
+}
+
+HudPieceRects HudLayout::libraryAction(int index) const {
+    if (index < 0 || index >= libraryActionCount)
+        return {};
+    return panelSubRect(HUD_PANEL_LIBRARY,
+                        Recti(libraryMargin + index * libraryActionStep, libraryActionY,
+                              libraryActionWidth, libraryActionHeight));
+}
+
+HudPieceRects HudLayout::libraryActionIcon(int index) const {
+    if (index < 0 || index >= libraryActionCount)
+        return {};
+    return panelSubRect(HUD_PANEL_LIBRARY,
+                        Recti(libraryMargin + index * libraryActionStep + libraryActionIconOffsetX,
+                              libraryActionY + libraryActionIconOffsetY,
+                              libraryActionIconSize, libraryActionIconSize));
+}
+
 Recti HudLayout::toLogical(const Recti &art) const {
     if (art.isEmpty() || _input.windowSize.w <= 0 || _input.windowSize.h <= 0)
         return {};
@@ -242,6 +336,26 @@ HudPieceRects HudLayout::rectFromReference(const Recti &reference, bool rightAli
     return result;
 }
 
+HudPieceRects HudLayout::panelSubRect(HudPanel panel, const Recti &relative) const {
+    const HudPieceRects panelRects = this->panel(panel);
+    if (panelRects.reference.isEmpty())
+        return {};
+
+    const Recti reference(panelRects.reference.x + relative.x, panelRects.reference.y + relative.y,
+                          relative.w, relative.h);
+    return rectFromReference(reference, panel != HUD_PANEL_STATUS);
+}
+
+HudPieceRects HudLayout::followerArrowAt(int arrowIndex) const {
+    const HudPieceRects panel = this->panel(HUD_PANEL_FOLLOWERS);
+    if (panel.reference.isEmpty())
+        return {};
+
+    const int x = panel.reference.x + followerMargin + arrowIndex * followerArrowStep;
+    const int y = panel.reference.y + panel.reference.h - followerMargin - followerArrowHeight;
+    return rectFromReference(Recti(x, y, followerArrowWidth, followerArrowHeight), true);
+}
+
 bool HudLayout::isPanelShown(HudPanel panel, const Recti &art) const {
     if (art.isEmpty())
         return false;
@@ -252,20 +366,27 @@ bool HudLayout::isPanelShown(HudPanel panel, const Recti &art) const {
         // stays aligned to the classic band while an internal screen is open.
         return _input.visible.status;
     case HUD_PANEL_FOLLOWERS:
-        return _input.visible.followers && !collapsesForScreen(art);
+        return _input.visible.followers && !collapsesForScreen();
     case HUD_PANEL_LIBRARY:
-        return _input.visible.library && !collapsesForScreen(art);
+        return _input.visible.library && !collapsesForScreen();
     case HUD_PANEL_MINIMAP:
-        return _input.visible.minimap && !collapsesForScreen(art);
+        return _input.visible.minimap && !collapsesForScreen();
     default:
         return false;
     }
 }
 
-bool HudLayout::collapsesForScreen(const Recti &art) const {
+bool HudLayout::collapsesForScreen() const {
     if (_input.screen != HUD_INTERNAL_SCREEN_RIGHT_PANEL)
         return false;
     // Books leave the classic right panel free, so only screens that use it collapse the right column and the
-    // minimap, and only when they would overlap the classic 640x480 core.
-    return art.intersects(classicCore());
+    // minimap. The whole column retracts when any of its panels would overlap the classic 640x480 core.
+    for (HudPanel panel : {HUD_PANEL_FOLLOWERS, HUD_PANEL_LIBRARY, HUD_PANEL_MINIMAP}) {
+        const Recti reference = panelReference(panel, _input.partyMemberCount, _followerPortraitCount);
+        if (reference.isEmpty())
+            continue;
+        if (rectFromReference(reference, true).art.intersects(classicCore()))
+            return true;
+    }
+    return false;
 }
