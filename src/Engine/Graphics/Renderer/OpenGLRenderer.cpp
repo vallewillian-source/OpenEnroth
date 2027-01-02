@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <iterator>
+#include <limits>
 #include <memory>
 #include <utility>
 #include <map>
@@ -1370,6 +1371,73 @@ void OpenGLRenderer::_set_ortho_modelview() {
 
 
 // ---------------------- terrain -----------------------
+
+static constexpr int WATER_SUBDIVISION = 2; // 2x2 quads per water cell.
+
+/**
+ * Encodes distance to the coast into 5 bits. The sqrt spacing gives finer buckets near shore.
+ *
+ * @param distanceCells             Distance to the coast in terrain cells.
+ * @return                          Bucket value in [0, 31].
+ */
+static int encodeShoreDistanceBucket(float distanceCells) {
+    float scaled = std::sqrt(std::max(distanceCells, 0.0f)) * 12.0f;
+    return std::clamp(static_cast<int>(std::lround(scaled)), 0, 31);
+}
+
+/**
+ * @param cells                     Number of terrain cells per side.
+ * @param waterCell                 Water mask of size `cells * cells`.
+ * @return                          Distance in cells from each terrain vertex to the nearest non-water cell.
+ */
+static std::vector<float> computeShoreDistance(int cells, const std::vector<uint8_t> &waterCell) {
+    const int verts = cells + 1;
+    const float diagonal = 1.41421356f;
+    std::vector<float> dist(static_cast<size_t>(verts) * verts, 1000000.0f);
+
+    for (int y = 0; y < cells; ++y) {
+        for (int x = 0; x < cells; ++x) {
+            if (waterCell[x + cells * y])
+                continue;
+            dist[x + verts * y] = 0.0f;
+            dist[x + 1 + verts * y] = 0.0f;
+            dist[x + verts * (y + 1)] = 0.0f;
+            dist[x + 1 + verts * (y + 1)] = 0.0f;
+        }
+    }
+
+    // Two-pass chamfer distance transform.
+    for (int y = 0; y < verts; ++y) {
+        for (int x = 0; x < verts; ++x) {
+            float &d = dist[x + verts * y];
+            if (x > 0)
+                d = std::min(d, dist[x - 1 + verts * y] + 1.0f);
+            if (y > 0) {
+                d = std::min(d, dist[x + verts * (y - 1)] + 1.0f);
+                if (x > 0)
+                    d = std::min(d, dist[x - 1 + verts * (y - 1)] + diagonal);
+                if (x + 1 < verts)
+                    d = std::min(d, dist[x + 1 + verts * (y - 1)] + diagonal);
+            }
+        }
+    }
+    for (int y = verts - 1; y >= 0; --y) {
+        for (int x = verts - 1; x >= 0; --x) {
+            float &d = dist[x + verts * y];
+            if (x + 1 < verts)
+                d = std::min(d, dist[x + 1 + verts * y] + 1.0f);
+            if (y + 1 < verts) {
+                d = std::min(d, dist[x + verts * (y + 1)] + 1.0f);
+                if (x + 1 < verts)
+                    d = std::min(d, dist[x + 1 + verts * (y + 1)] + diagonal);
+                if (x > 0)
+                    d = std::min(d, dist[x - 1 + verts * (y + 1)] + diagonal);
+            }
+        }
+    }
+    return dist;
+}
+
 void OpenGLRenderer::DrawOutdoorTerrain() {
     // shader version
     // draws entire terrain in one go at the moment
@@ -1390,13 +1458,27 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
 
     // TODO(pskelton): move this to map loading
     // generate array and populate data
-    if (!_terrainBuffer) {
+    if (!_terrainOpaqueBuffer) {
         std::vector<RenderVertexSoft> pTerrainVertices(verts * verts);
 
         // generate vertex locations
         for (int y = 0; y < verts; ++y)
             for (int x = 0; x < verts; ++x)
                 pTerrainVertices[y * verts + x].vWorldPosition = pOutdoor->pTerrain.vertexByGridUnsafe({x, y}).toFloat();
+
+        // water cell mask and vertex distance to the coast for the water pass
+        std::vector<uint8_t> waterCell(static_cast<size_t>(cells) * cells, 0);
+        int waterCellCount = 0;
+        for (int y = 0; y < cells; ++y) {
+            for (int x = 0; x < cells; ++x) {
+                const auto &tile = pOutdoor->pTerrain.tileDataByGrid({x, y});
+                bool isWater = (tile.textureName == "wtrtyl");
+                waterCell[x + cells * y] = isWater ? 1 : 0;
+                if (isWater)
+                    waterCellCount++;
+            }
+        }
+        std::vector<float> shoreDistance = computeShoreDistance(cells, waterCell);
 
         // reserve first 7 layers for water tiles in unit 0
         std::shared_ptr<GraphicsImage> wtrtexture = assets->getBitmap("HDWTR000");
@@ -1409,6 +1491,11 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
         }
 
         _terrainVertices.resize(static_cast<size_t>(cells) * cells * 6);
+        std::vector<ShaderVertex> opaqueVertices;
+        opaqueVertices.reserve(static_cast<size_t>(cells) * cells * 6);
+        std::vector<TerrainWaterVertex> waterVertices;
+        waterVertices.reserve(static_cast<size_t>(waterCellCount) * WATER_SUBDIVISION * WATER_SUBDIVISION * 6);
+        _terrainWaterMinZ = std::numeric_limits<float>::max();
 
         for (int y = 0; y < cells; ++y) {
             for (int x = 0; x < cells; ++x) {
@@ -1418,7 +1505,7 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
                 const auto &tile = pOutdoor->pTerrain.tileDataByGrid({x, y});
                 int tileunit = 0;
                 int tilelayer = 0;
-                bool isWater = (tile.textureName == "wtrtyl");
+                bool isWater = waterCell[x + cells * y] != 0;
 
                 // check if tile->name is already in list
                 auto mapiter = terraintexmap.find(tile.textureName);
@@ -1467,58 +1554,122 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
                 // next calculate all vertices vertices
                 const auto &[norm, norm2] = pOutdoor->pTerrain.normalsByGridUnsafe({x, y});
 
-                GLfloat waterAttrib = isWater ? 0x1 : static_cast<GLfloat>(tileunit << 8);
+                // bit 0 = water cell, bits 1..5 = shore distance bucket, bits 8..10 = texture unit
+                int baseAttrib = isWater ? 0x1 : (tileunit << 8);
+                auto terrainAttrib = [&](int vx, int vy) -> GLfloat {
+                    int value = baseAttrib;
+                    if (isWater)
+                        value |= encodeShoreDistanceBucket(shoreDistance[vx + verts * vy]) << 1;
+                    return static_cast<GLfloat>(value);
+                };
+
+                size_t cellBase = static_cast<size_t>(x + (cells * y)) * 6;
 
                 // calc each vertex
                 // [0] - x,y        n1
-                _terrainVertices[6 * (x + (cells * y))].pos = pTerrainVertices[y * verts + x].vWorldPosition;
-                _terrainVertices[6 * (x + (cells * y))].texuv = Vec2f(0, 0);
-                _terrainVertices[6 * (x + (cells * y))].texturelayer = tilelayer;
-                _terrainVertices[6 * (x + (cells * y))].normal = norm;
-                _terrainVertices[6 * (x + (cells * y))].attribs = waterAttrib;
+                _terrainVertices[cellBase].pos = pTerrainVertices[y * verts + x].vWorldPosition;
+                _terrainVertices[cellBase].texuv = Vec2f(0, 0);
+                _terrainVertices[cellBase].texturelayer = tilelayer;
+                _terrainVertices[cellBase].normal = norm;
+                _terrainVertices[cellBase].attribs = terrainAttrib(x, y);
 
                 // [1] - x+1,y+1    n1
-                _terrainVertices[6 * (x + (cells * y)) + 1].pos = pTerrainVertices[(y + 1) * verts + x + 1].vWorldPosition;
-                _terrainVertices[6 * (x + (cells * y)) + 1].texuv = Vec2f(1, 1);
-                _terrainVertices[6 * (x + (cells * y)) + 1].texturelayer = tilelayer;
-                _terrainVertices[6 * (x + (cells * y)) + 1].normal = norm;
-                _terrainVertices[6 * (x + (cells * y)) + 1].attribs = waterAttrib;
+                _terrainVertices[cellBase + 1].pos = pTerrainVertices[(y + 1) * verts + x + 1].vWorldPosition;
+                _terrainVertices[cellBase + 1].texuv = Vec2f(1, 1);
+                _terrainVertices[cellBase + 1].texturelayer = tilelayer;
+                _terrainVertices[cellBase + 1].normal = norm;
+                _terrainVertices[cellBase + 1].attribs = terrainAttrib(x + 1, y + 1);
 
                 // [2] - x+1,y      n1
-                _terrainVertices[6 * (x + (cells * y)) + 2].pos = pTerrainVertices[y * verts + x + 1].vWorldPosition;
-                _terrainVertices[6 * (x + (cells * y)) + 2].texuv = Vec2f(1, 0);
-                _terrainVertices[6 * (x + (cells * y)) + 2].texturelayer = tilelayer;
-                _terrainVertices[6 * (x + (cells * y)) + 2].normal = norm;
-                _terrainVertices[6 * (x + (cells * y)) + 2].attribs = waterAttrib;
+                _terrainVertices[cellBase + 2].pos = pTerrainVertices[y * verts + x + 1].vWorldPosition;
+                _terrainVertices[cellBase + 2].texuv = Vec2f(1, 0);
+                _terrainVertices[cellBase + 2].texturelayer = tilelayer;
+                _terrainVertices[cellBase + 2].normal = norm;
+                _terrainVertices[cellBase + 2].attribs = terrainAttrib(x + 1, y);
 
                 // [3] - x,y        n2
-                _terrainVertices[6 * (x + (cells * y)) + 3].pos = pTerrainVertices[y * verts + x].vWorldPosition;
-                _terrainVertices[6 * (x + (cells * y)) + 3].texuv = Vec2f(0, 0);
-                _terrainVertices[6 * (x + (cells * y)) + 3].texturelayer = tilelayer;
-                _terrainVertices[6 * (x + (cells * y)) + 3].normal = norm2;
-                _terrainVertices[6 * (x + (cells * y)) + 3].attribs = waterAttrib;
+                _terrainVertices[cellBase + 3].pos = pTerrainVertices[y * verts + x].vWorldPosition;
+                _terrainVertices[cellBase + 3].texuv = Vec2f(0, 0);
+                _terrainVertices[cellBase + 3].texturelayer = tilelayer;
+                _terrainVertices[cellBase + 3].normal = norm2;
+                _terrainVertices[cellBase + 3].attribs = terrainAttrib(x, y);
 
                 // [4] - x,y+1      n2
-                _terrainVertices[6 * (x + (cells * y)) + 4].pos = pTerrainVertices[(y + 1) * verts + x].vWorldPosition;
-                _terrainVertices[6 * (x + (cells * y)) + 4].texuv = Vec2f(0, 1);
-                _terrainVertices[6 * (x + (cells * y)) + 4].texturelayer = tilelayer;
-                _terrainVertices[6 * (x + (cells * y)) + 4].normal = norm2;
-                _terrainVertices[6 * (x + (cells * y)) + 4].attribs = waterAttrib;
+                _terrainVertices[cellBase + 4].pos = pTerrainVertices[(y + 1) * verts + x].vWorldPosition;
+                _terrainVertices[cellBase + 4].texuv = Vec2f(0, 1);
+                _terrainVertices[cellBase + 4].texturelayer = tilelayer;
+                _terrainVertices[cellBase + 4].normal = norm2;
+                _terrainVertices[cellBase + 4].attribs = terrainAttrib(x, y + 1);
 
                 // [5] - x+1,y+1    n2
-                _terrainVertices[6 * (x + (cells * y)) + 5].pos = pTerrainVertices[(y + 1) * verts + x + 1].vWorldPosition;
-                _terrainVertices[6 * (x + (cells * y)) + 5].texuv = Vec2f(1, 1);
-                _terrainVertices[6 * (x + (cells * y)) + 5].texturelayer = tilelayer;
-                _terrainVertices[6 * (x + (cells * y)) + 5].normal = norm2;
-                _terrainVertices[6 * (x + (cells * y)) + 5].attribs = waterAttrib;
+                _terrainVertices[cellBase + 5].pos = pTerrainVertices[(y + 1) * verts + x + 1].vWorldPosition;
+                _terrainVertices[cellBase + 5].texuv = Vec2f(1, 1);
+                _terrainVertices[cellBase + 5].texturelayer = tilelayer;
+                _terrainVertices[cellBase + 5].normal = norm2;
+                _terrainVertices[cellBase + 5].attribs = terrainAttrib(x + 1, y + 1);
+
+                if (!isWater) {
+                    for (int i = 0; i < 6; ++i)
+                        opaqueVertices.push_back(_terrainVertices[cellBase + i]);
+                } else {
+                    const Vec3f &p00 = pTerrainVertices[y * verts + x].vWorldPosition;
+                    const Vec3f &p10 = pTerrainVertices[y * verts + x + 1].vWorldPosition;
+                    const Vec3f &p01 = pTerrainVertices[(y + 1) * verts + x].vWorldPosition;
+                    const Vec3f &p11 = pTerrainVertices[(y + 1) * verts + x + 1].vWorldPosition;
+                    const float d00 = shoreDistance[x + verts * y];
+                    const float d10 = shoreDistance[x + 1 + verts * y];
+                    const float d01 = shoreDistance[x + verts * (y + 1)];
+                    const float d11 = shoreDistance[x + 1 + verts * (y + 1)];
+
+                    std::array<TerrainWaterVertex, (WATER_SUBDIVISION + 1) * (WATER_SUBDIVISION + 1)> lattice;
+                    for (int j = 0; j <= WATER_SUBDIVISION; ++j) {
+                        float v = static_cast<float>(j) / WATER_SUBDIVISION;
+                        for (int i = 0; i <= WATER_SUBDIVISION; ++i) {
+                            float u = static_cast<float>(i) / WATER_SUBDIVISION;
+                            Vec3f nearBottom = p00 * (1.0f - u) + p10 * u;
+                            Vec3f nearTop = p01 * (1.0f - u) + p11 * u;
+                            float dist = (d00 * (1.0f - u) + d10 * u) * (1.0f - v) + (d01 * (1.0f - u) + d11 * u) * v;
+                            TerrainWaterVertex &vertex = lattice[i + j * (WATER_SUBDIVISION + 1)];
+                            vertex.pos = nearBottom * (1.0f - v) + nearTop * v;
+                            vertex.attribs = static_cast<float>(baseAttrib | (encodeShoreDistanceBucket(dist) << 1));
+                            _terrainWaterMinZ = std::min(_terrainWaterMinZ, vertex.pos.z);
+                        }
+                    }
+                    for (int j = 0; j < WATER_SUBDIVISION; ++j) {
+                        for (int i = 0; i < WATER_SUBDIVISION; ++i) {
+                            const TerrainWaterVertex &a = lattice[i + j * (WATER_SUBDIVISION + 1)];
+                            const TerrainWaterVertex &b = lattice[(i + 1) + (j + 1) * (WATER_SUBDIVISION + 1)];
+                            const TerrainWaterVertex &c = lattice[(i + 1) + j * (WATER_SUBDIVISION + 1)];
+                            const TerrainWaterVertex &d = lattice[i + (j + 1) * (WATER_SUBDIVISION + 1)];
+                            waterVertices.push_back(a);
+                            waterVertices.push_back(b);
+                            waterVertices.push_back(c);
+                            waterVertices.push_back(a);
+                            waterVertices.push_back(d);
+                            waterVertices.push_back(b);
+                        }
+                    }
+                }
             }
         }
 
         // generate VAO/VBO
-        _terrainBuffer.reset(GL_STATIC_DRAW,
+        _terrainOpaqueBuffer.reset(GL_STATIC_DRAW,
             &ShaderVertex::pos, &ShaderVertex::texuv, &ShaderVertex::texturelayer,
             &ShaderVertex::normal, &ShaderVertex::attribs);
-        _terrainBuffer.update(_terrainVertices);
+        _terrainOpaqueBuffer.update(opaqueVertices);
+        _terrainOpaqueVertexCount = static_cast<GLsizei>(opaqueVertices.size());
+
+        if (!waterVertices.empty()) {
+            // nullptr leaves texuv/layer/normal disabled, the water vertices only carry pos and attribs
+            _terrainWaterBuffer.reset(GL_STATIC_DRAW,
+                &TerrainWaterVertex::pos, nullptr, nullptr, nullptr, &TerrainWaterVertex::attribs);
+            _terrainWaterBuffer.update(waterVertices);
+            _terrainWaterVertexCount = static_cast<GLsizei>(waterVertices.size());
+        } else {
+            _terrainWaterVertexCount = 0;
+            _terrainWaterMinZ = 0.0f;
+        }
 
         // texture set up - load in all previously found
         for (int unit = 0; unit < 8; unit++) {
@@ -1584,7 +1735,7 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
     }
 
     // load terrain verts
-    _terrainBuffer.bind();
+    _terrainOpaqueBuffer.bind();
 
     // use the terrain shader
     terrainshader.use();
@@ -1596,7 +1747,7 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
     uniforms.cameraPos = Vec3f(pCamera3D->vCameraPos.x, pCamera3D->vCameraPos.y, pCamera3D->vCameraPos.z);
     uniforms.fog = fog;
     uniforms.gamma = gamma;
-    uniforms.waterframe = waterAnimationFrame();
+    uniforms.waterTime = animTimer->time().realtimeSecondsFloat();
 
     // sun lighting stuff
     float ambient = pParty->uCurrentMinute + pParty->uCurrentHour * 60.0; // 0 - > 1439
@@ -1680,9 +1831,47 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
     uniforms.numPointLights = num_lights;
     uniforms.submit(terrainshader);
 
-    // actually draw the whole terrain
-    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(_terrainVertices.size()));
+    glDrawArrays(GL_TRIANGLES, 0, _terrainOpaqueVertexCount);
     drawcalls++;
+
+    if (_terrainWaterBuffer && _terrainWaterVertexCount > 0) {
+        bool blendWasEnabled = glIsEnabled(GL_BLEND) != GL_FALSE;
+        bool depthTestWasEnabled = glIsEnabled(GL_DEPTH_TEST) != GL_FALSE;
+        GLboolean depthMaskWasEnabled = GL_TRUE;
+        glGetBooleanv(GL_DEPTH_WRITEMASK, &depthMaskWasEnabled);
+        GLint blendSrcRGB = GL_SRC_ALPHA;
+        GLint blendDstRGB = GL_ONE_MINUS_SRC_ALPHA;
+        GLint blendSrcAlpha = GL_SRC_ALPHA;
+        GLint blendDstAlpha = GL_ONE_MINUS_SRC_ALPHA;
+        glGetIntegerv(GL_BLEND_SRC_RGB, &blendSrcRGB);
+        glGetIntegerv(GL_BLEND_DST_RGB, &blendDstRGB);
+        glGetIntegerv(GL_BLEND_SRC_ALPHA, &blendSrcAlpha);
+        glGetIntegerv(GL_BLEND_DST_ALPHA, &blendDstAlpha);
+
+        // waves rise above the rest height, keep the surface visible when the camera is under it
+        bool cameraBelowSurface = uniforms.cameraPos.z < _terrainWaterMinZ + 16.0f;
+
+        glEnable(GL_DEPTH_TEST);
+        glDepthMask(GL_TRUE);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        if (cameraBelowSurface)
+            glDisable(GL_CULL_FACE);
+
+        _terrainWaterBuffer.bind();
+        glDrawArrays(GL_TRIANGLES, 0, _terrainWaterVertexCount);
+        drawcalls++;
+
+        if (cameraBelowSurface)
+            glEnable(GL_CULL_FACE);
+        if (!blendWasEnabled)
+            glDisable(GL_BLEND);
+        glBlendFuncSeparate(static_cast<GLenum>(blendSrcRGB), static_cast<GLenum>(blendDstRGB),
+                            static_cast<GLenum>(blendSrcAlpha), static_cast<GLenum>(blendDstAlpha));
+        glDepthMask(depthMaskWasEnabled);
+        if (!depthTestWasEnabled)
+            glDisable(GL_DEPTH_TEST);
+    }
 
     // unload
     terrainshader.unuse();
@@ -4420,7 +4609,11 @@ void OpenGLRenderer::ReleaseTerrain() {
         terraintexturesizes[i] = 0;
     }
 
-    _terrainBuffer.reset();
+    _terrainOpaqueBuffer.reset();
+    _terrainWaterBuffer.reset();
+    _terrainOpaqueVertexCount = 0;
+    _terrainWaterVertexCount = 0;
+    _terrainWaterMinZ = 0.0f;
 
     _canopyBuffer.reset();
     _canopyRevision = 0;

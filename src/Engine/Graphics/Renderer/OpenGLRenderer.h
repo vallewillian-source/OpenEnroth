@@ -220,9 +220,13 @@ class OpenGLRenderer : public BaseRenderer {
     // static models shader, buffers and textures
     OpenGLStaticModels _staticModels;
 
-    // terrain shader
-    OpenGLVertexBuffer<ShaderVertex> _terrainBuffer;
+    // terrain shader: opaque land and shore tiles, and the blended water surface
+    OpenGLVertexBuffer<ShaderVertex> _terrainOpaqueBuffer;
+    OpenGLVertexBuffer<TerrainWaterVertex> _terrainWaterBuffer;
     std::vector<ShaderVertex> _terrainVertices;
+    GLsizei _terrainOpaqueVertexCount = 0;
+    GLsizei _terrainWaterVertexCount = 0;
+    float _terrainWaterMinZ = 0.0f;
 
     // canopy shell shader
     OpenGLVertexBuffer<OutdoorVegetation::CanopyVertex> _canopyBuffer;

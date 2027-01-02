@@ -155,6 +155,15 @@ struct ShaderVertex {
     float attribs = 0;
 };
 
+/**
+ * Vertex of the subdivided water surface. The vertex shader reads only pos and attribs, the other input
+ * locations stay disabled and keep their default values.
+ */
+struct TerrainWaterVertex {
+    Vec3f pos;
+    float attribs = 0;
+};
+
 struct PointLightUniform {
     float type = 0; // 0 = unused, 1 = stationary, 2 = mobile
     Vec3f position;
@@ -177,8 +186,7 @@ struct TerrainUniforms {
     Vec3f cameraPos;
     FogUniforms fog;
     float gamma = 0;
-    int waterframe = 0;
-    int textureArray0 = 0;
+    float waterTime = 0;
     int textureArray1 = 1;
     int textureArray2 = 2;
 

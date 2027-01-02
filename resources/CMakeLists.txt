@@ -67,7 +67,8 @@ set(RESOURCE_SOURCES
         shaders/glvegetationshader.frag
         shaders/glvegetationshader.vert
         shaders/lighting.glsl
-        shaders/precision.glsl)
+        shaders/precision.glsl
+        shaders/water.glsl)
 
 cmrc_add_resource_library(resources NAMESPACE openenroth ${RESOURCE_SOURCES})
 
