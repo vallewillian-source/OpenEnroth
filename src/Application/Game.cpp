@@ -39,6 +39,7 @@
 #include "Engine/Objects/NPC.h"
 #include "Engine/Objects/CharacterEnumFunctions.h"
 #include "Engine/Party.h"
+#include "Engine/PartyStamina.h"
 #include "Engine/SaveLoad.h"
 #include "Engine/SpellFxRenderer.h"
 #include "Engine/Random/Random.h"
@@ -1185,6 +1186,7 @@ void Game::gameLoop() {
         if (keyboardInputHandler)
             keyboardInputHandler->resetAnalogInput();
         _application->component<GamepadController>()->reset();
+        partyStamina.reset();
 
         pTurnEngine->End(false);
         pParty->bTurnBasedModeOn = false; // Make sure turn engine and party turn based mode flag are in sync.
@@ -1258,6 +1260,7 @@ void Game::gameLoop() {
 
             if (uGameState == GAME_STATE_CHANGE_LOCATION) {
                 pAudioPlayer->stopSounds();
+                partyStamina.reset();
                 PrepareWorld(0);
                 uGameState = GAME_STATE_PLAYING;
                 continue;
@@ -1337,6 +1340,7 @@ void Game::gameLoop() {
                 pParty->uFallStartZ = pParty->pos.z;
                 pParty->_viewPitch = 0;
                 pParty->velocity = Vec3f();
+                partyStamina.reset();
                 // change map
                 if (engine->_currentLoadedMapId != mapid) {
                     engine->_pendingTransition = MapDestination(mapid, PartyPlacement(pParty->pos, pParty->_viewYaw, pParty->_viewPitch, 0));

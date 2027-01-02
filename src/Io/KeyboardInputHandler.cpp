@@ -12,6 +12,7 @@
 #include "Engine/Graphics/Weather.h"
 #include "Engine/Objects/Actor.h"
 #include "Engine/Party.h"
+#include "Engine/PartyStamina.h"
 #include "Engine/Spells/CastSpellInfo.h"
 #include "Engine/TurnEngine/TurnEngine.h"
 #include "Engine/Engine.h"
@@ -120,21 +121,30 @@ void Io::KeyboardInputHandler::updateAnalogInput(bool isPaused) {
         _lookRemainderPitch = 0.0f;
     }
 
+    bool turnBased = pParty && pParty->bTurnBasedModeOn;
+    bool canSprint = turnBased || partyStamina.canSprint();
     bool sprintPressed = gamepadInputRouter && gamepadInputRouter->isSprintPressedThisFrame();
     bool moving = _analogInput.moveActive;
     if (sprintPressed)
-        _sprintArmed = true;
+        _sprintArmed = canSprint;
 
     if (!moving) {
         if (_sprintActive || _wasMoving)
             _sprintArmed = false;
         _sprintActive = false;
-    } else if (_sprintArmed) {
+    } else if (_sprintArmed && canSprint) {
         _sprintActive = true;
     } else {
         _sprintActive = false;
     }
     _wasMoving = moving;
+
+    float dtSeconds = gameTimer->dt().realtimeSecondsFloat();
+    partyStamina.update(_sprintActive, moving, turnBased, dtSeconds);
+    if (!turnBased && _sprintActive && partyStamina.isExhausted()) {
+        _sprintArmed = false;
+        _sprintActive = false;
+    }
     _analogInput.sprintActive = _sprintActive;
 }
 

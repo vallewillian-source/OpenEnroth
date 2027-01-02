@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "Engine/Engine.h"
+#include "Engine/PartyStamina.h"
 #include "Engine/Resources/EngineFileSystem.h"
 #include "Engine/Components/Control/EngineController.h"
 #include "Engine/Components/Deterministic/EngineDeterministicComponent.h"
@@ -13,6 +14,7 @@
 #include "Io/KeyboardController.h"
 #include "Io/GamepadController.h"
 #include "Io/KeyboardInputHandler.h"
+
 
 #include "Core/Trace/EventTrace.h"
 
@@ -59,6 +61,7 @@ void EngineTraceRecorder::startRecording(EngineController *game, const Blob &sav
     game->goToMainMenu(); // This might call into a random engine.
     component<EngineDeterministicComponent>()->restart(frameTimeMs, rngType);
     game->loadGame(_savedGame);
+    partyStamina.reset();
     _trace->header.afterLoadRandomState = grng->peek(1024 * 1024);
     component<EngineDeterministicComponent>()->restart(frameTimeMs, rngType);
 

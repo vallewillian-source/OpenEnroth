@@ -475,6 +475,27 @@ class GameConfig : public Config {
         Float JumpHeightMultiplier = {this, "jump_height_multiplier", 2.0f, &ValidateJumpHeightMultiplier,
             "Jump height multiplier, applied as the square root of the vertical impulse."};
 
+        Float StaminaBaseSeconds = {this, "stamina_base_seconds", 4.0f, &ValidateNonNegative,
+            "Stamina at zero average party Endurance, in seconds of sprint."};
+
+        Float StaminaPerEndurance = {this, "stamina_per_endurance", 0.2f, &ValidateNonNegative,
+            "Stamina gained per point of average party Endurance, in seconds of sprint."};
+
+        Float StaminaDrainPerSecond = {this, "stamina_drain_per_second", 1.0f, &ValidatePositive,
+            "Stamina drained per second while sprinting."};
+
+        Float StaminaRecoveryIdle = {this, "stamina_recovery_idle", 1.25f, &ValidateNonNegative,
+            "Stamina recovered per second while standing still."};
+
+        Float StaminaRecoveryWalk = {this, "stamina_recovery_walk", 0.5f, &ValidateNonNegative,
+            "Stamina recovered per second while walking."};
+
+        Float StaminaRecoveryDelaySeconds = {this, "stamina_recovery_delay_seconds", 0.75f, &ValidateNonNegative,
+            "Delay after sprinting before stamina recovery starts."};
+
+        Float StaminaResumeFraction = {this, "stamina_resume_fraction", 0.2f, &ValidateFraction,
+            "Fraction of maximum stamina required to sprint again after exhaustion."};
+
      private:
         static float ValidateDeadzone(float deadzone) {
             if (!std::isfinite(deadzone))
@@ -505,6 +526,18 @@ class GameConfig : public Config {
                 return 1.0f;
 
             return std::clamp(value, 0.25f, 5.0f);
+        }
+        static float ValidatePositive(float value) {
+            if (!std::isfinite(value))
+                return 1.0f;
+
+            return std::max(value, 0.01f);
+        }
+        static float ValidateFraction(float value) {
+            if (!std::isfinite(value))
+                return 0.0f;
+
+            return std::clamp(value, 0.0f, 1.0f);
         }
         static float ValidateJumpHeightMultiplier(float value) {
             if (!std::isfinite(value))
