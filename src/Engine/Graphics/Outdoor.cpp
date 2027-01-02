@@ -1076,7 +1076,7 @@ void ODM_ProcessPartyActions() {
                         noFlightBob = true;
                         pParty->uFlags &= ~(PARTY_FLAG_LANDING | PARTY_FLAG_JUMPING);
                         if (pParty->sPartySavedFlightZ < maxFlightHeight) {
-                            partyInputSpeed.z = pParty->walkSpeed * 4;
+                            partyInputSpeed.z = pParty->effectiveWalkSpeed() * 4;
                             partyOldFlightZ = pParty->pos.z;
                         }
                     }
@@ -1131,11 +1131,11 @@ void ODM_ProcessPartyActions() {
             case PARTY_StrafeLeft:
             {
                 float sin_y = sinf(2 * M_PI * pParty->_viewYaw / 2048.0);
-                float dx = sin_y * pParty->walkSpeed * fWalkSpeedMultiplier;
+                float dx = sin_y * pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier;
                 partyInputSpeed.x -= 3 * dx / 4;
 
                 float cos_y = cosf(2 * M_PI * pParty->_viewYaw / 2048.0);
-                float dy = cos_y * pParty->walkSpeed * fWalkSpeedMultiplier;
+                float dy = cos_y * pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier;
                 partyInputSpeed.y += 3 * dy / 4;
 
                 partyIsWalking = true;
@@ -1144,11 +1144,11 @@ void ODM_ProcessPartyActions() {
             case PARTY_StrafeRight:
             {
                 float sin_y = sinf(2 * M_PI * pParty->_viewYaw / 2048.0);
-                float dx = sin_y * pParty->walkSpeed * fWalkSpeedMultiplier;
+                float dx = sin_y * pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier;
                 partyInputSpeed.x += 3 * dx / 4;
 
                 float cos_y = cosf(2 * M_PI * pParty->_viewYaw / 2048.0);
-                float dy = cos_y * pParty->walkSpeed * fWalkSpeedMultiplier;
+                float dy = cos_y * pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier;
                 partyInputSpeed.y -= 3 * dy / 4;
 
                 partyIsWalking = true;
@@ -1159,8 +1159,8 @@ void ODM_ProcessPartyActions() {
                 float sin_y = sinf(2 * M_PI * pParty->_viewYaw / 2048.0),
                       cos_y = cosf(2 * M_PI * pParty->_viewYaw / 2048.0);
 
-                float dx = cos_y * pParty->walkSpeed * fWalkSpeedMultiplier;
-                float dy = sin_y * pParty->walkSpeed * fWalkSpeedMultiplier;
+                float dx = cos_y * pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier;
+                float dy = sin_y * pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier;
 
                 if (engine->config->debug.TurboSpeed.value()) {
                     partyInputSpeed.x += dx * 12;
@@ -1178,8 +1178,8 @@ void ODM_ProcessPartyActions() {
                 float sin_y = sinf(2 * M_PI * pParty->_viewYaw / 2048.0);
                 float cos_y = cosf(2 * M_PI * pParty->_viewYaw / 2048.0);
 
-                float dx = cos_y * pParty->walkSpeed * fWalkSpeedMultiplier;
-                float dy = sin_y * pParty->walkSpeed * fWalkSpeedMultiplier;
+                float dx = cos_y * pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier;
+                float dy = sin_y * pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier;
 
                 if (pParty->bFlying) {
                     if (engine->config->debug.TurboSpeed.value()) {
@@ -1210,10 +1210,10 @@ void ODM_ProcessPartyActions() {
                 float sin_y = sinf(2 * M_PI * pParty->_viewYaw / 2048.0);
                 float cos_y = cosf(2 * M_PI * pParty->_viewYaw / 2048.0);
 
-                float dx = cos_y * pParty->walkSpeed * fBackwardWalkSpeedMultiplier;
+                float dx = cos_y * pParty->effectiveWalkSpeed() * fBackwardWalkSpeedMultiplier;
                 partyInputSpeed.x -= dx;
 
-                float dy = sin_y * pParty->walkSpeed * fBackwardWalkSpeedMultiplier;
+                float dy = sin_y * pParty->effectiveWalkSpeed() * fBackwardWalkSpeedMultiplier;
                 partyInputSpeed.y -= dy;
                 partyIsWalking = true;
             } break;
@@ -1223,8 +1223,8 @@ void ODM_ProcessPartyActions() {
                 float sin_y = sinf(2 * M_PI * pParty->_viewYaw / 2048.0);
                 float cos_y = cosf(2 * M_PI * pParty->_viewYaw / 2048.0);
 
-                float dx = cos_y * pParty->walkSpeed * fBackwardWalkSpeedMultiplier;
-                float dy = sin_y * pParty->walkSpeed * fBackwardWalkSpeedMultiplier;
+                float dx = cos_y * pParty->effectiveWalkSpeed() * fBackwardWalkSpeedMultiplier;
+                float dy = sin_y * pParty->effectiveWalkSpeed() * fBackwardWalkSpeedMultiplier;
 
                 if (pParty->bFlying) {
                     partyInputSpeed.x -= 4 * dx;
@@ -1262,7 +1262,7 @@ void ODM_ProcessPartyActions() {
                     !(partyIsOnWater && partyNotOnModel && !waterWalkActive) &&
                     !(pParty->uFlags & PARTY_FLAG_BURNING)) {
                     partyNotTouchingFloor = true;
-                    partyInputSpeed.z += pParty->jump_strength * 96.0f;
+                    partyInputSpeed.z += pParty->jump_strength * 96.0f * std::sqrt(engine->config->controller.JumpHeightMultiplier.value());
                     // boost party upwards slightly so we dont "land" straight away
                     pParty->pos.z += 1;
                 }
@@ -1295,15 +1295,15 @@ void ODM_ProcessPartyActions() {
             float dirX = cos_y * currentAnalogInput.moveY + sin_y * currentAnalogInput.moveX;
             float dirY = sin_y * currentAnalogInput.moveY - cos_y * currentAnalogInput.moveX;
 
-            bool running = pParty->uFlags2 & PARTY_FLAGS_2_RUNNING;
-            float speed = pParty->walkSpeed * fWalkSpeedMultiplier * currentAnalogInput.moveMagnitude;
-            if (running) {
-                if (pParty->bFlying) {
-                    speed *= engine->config->debug.TurboSpeed.value() ? 24.0f : 4.0f;
-                } else if (partyAtHighSlope && floorFaceId == -1) {
+            bool sprinting = currentAnalogInput.sprintActive;
+            float speed = pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier * currentAnalogInput.moveMagnitude;
+            if (pParty->bFlying) {
+                speed *= engine->config->debug.TurboSpeed.value() ? 24.0f : 4.0f;
+            } else if (sprinting) {
+                if (partyAtHighSlope && floorFaceId == -1) {
                     partyIsWalking = true;
                 } else {
-                    speed *= engine->config->debug.TurboSpeed.value() ? 12.0f : 2.0f;
+                    speed *= engine->config->debug.TurboSpeed.value() ? 12.0f : engine->config->controller.SprintSpeedMultiplier.value();
                     partyIsRunning = true;
                 }
             } else {
@@ -1324,7 +1324,7 @@ void ODM_ProcessPartyActions() {
                 pParty->pPartyBuffs[PARTY_BUFF_FLY].isGM ||
                 (pParty->pCharacters[pParty->pPartyBuffs[PARTY_BUFF_FLY].caster].mana > 0 || engine->config->debug.AllMagic.value())) {
                 partyOldFlightZ = pParty->pos.z;
-                partyInputSpeed.z = -pParty->walkSpeed * 4;
+                partyInputSpeed.z = -pParty->effectiveWalkSpeed() * 4;
                 pParty->bFlying = true;
                 noFlightBob = true;
                 if (flyDown)

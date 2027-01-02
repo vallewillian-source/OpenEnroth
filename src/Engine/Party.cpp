@@ -605,6 +605,11 @@ void Party::yell() {
 }
 
 //----- (00491BF9) --------------------------------------------------------
+float Party::effectiveWalkSpeed() const {
+    float multiplier = engine && engine->config ? engine->config->controller.WalkSpeedMultiplier.value() : 1.0f;
+    return walkSpeed * multiplier;
+}
+
 void Party::ResetPosMiscAndSpellBuffs() {
     this->pos = Vec3f();
     this->velocity = Vec3f();

@@ -56,6 +56,11 @@ class GamepadInputRouter {
      */
     [[nodiscard]] bool isReverseCycleDownThisFrame() const;
 
+    /**
+     * @return                          Whether the sprint button was pressed this frame in gameplay.
+     */
+    [[nodiscard]] bool isSprintPressedThisFrame() const;
+
     void setReverseCycleLatched(bool latched);
     [[nodiscard]] bool consumeReverseCycleLatch();
 

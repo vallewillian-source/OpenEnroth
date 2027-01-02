@@ -71,6 +71,9 @@ void Io::KeyboardInputHandler::updateAnalogInput(bool isPaused) {
     if (isPaused || current_screen_type != SCREEN_GAME || (engine && engine->isOverlayOpen())) {
         _lookRemainderYaw = 0.0f;
         _lookRemainderPitch = 0.0f;
+        _sprintArmed = false;
+        _sprintActive = false;
+        _wasMoving = false;
         return;
     }
 
@@ -116,6 +119,23 @@ void Io::KeyboardInputHandler::updateAnalogInput(bool isPaused) {
         _lookRemainderYaw = 0.0f;
         _lookRemainderPitch = 0.0f;
     }
+
+    bool sprintPressed = gamepadInputRouter && gamepadInputRouter->isSprintPressedThisFrame();
+    bool moving = _analogInput.moveActive;
+    if (sprintPressed)
+        _sprintArmed = true;
+
+    if (!moving) {
+        if (_sprintActive || _wasMoving)
+            _sprintArmed = false;
+        _sprintActive = false;
+    } else if (_sprintArmed) {
+        _sprintActive = true;
+    } else {
+        _sprintActive = false;
+    }
+    _wasMoving = moving;
+    _analogInput.sprintActive = _sprintActive;
 }
 
 // TODO(pskelton): Move action mapping and keyboard/gamepad state polling into a dedicated input-action dispatcher??
@@ -143,15 +163,15 @@ void Io::KeyboardInputHandler::GenerateActions(bool isPaused) {
         ));
     }
 
+    if (modernNavigation && gamepadInputRouter)
+        gamepadInputRouter->updateContext();
+
     if (modernNavigation) {
         updateAnalogInput(isPaused);
     } else {
         _analogInput = AnalogInput();
     }
     currentAnalogInput = _analogInput;
-
-    if (modernNavigation && gamepadInputRouter)
-        gamepadInputRouter->updateContext();
 
     auto isActionTriggered = [&](InputAction action, Duration *repeatTimer, bool *resetTimer, auto *inputController) {
         bool isTriggered = false;
@@ -508,6 +528,9 @@ void Io::KeyboardInputHandler::resetAnalogInput() {
     currentAnalogInput = AnalogInput();
     _lookRemainderYaw = 0.0f;
     _lookRemainderPitch = 0.0f;
+    _sprintArmed = false;
+    _sprintActive = false;
+    _wasMoving = false;
     if (gamepadInputRouter)
         gamepadInputRouter->reset();
 }

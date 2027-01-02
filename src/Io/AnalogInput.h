@@ -13,6 +13,9 @@ struct AnalogInput {
 
     bool moveActive = false;
 
+    /** Whether controller sprint is active this frame. */
+    bool sprintActive = false;
+
     /** Look rates in polar units per second. Positive yaw turns left and positive pitch looks up. */
     float lookYawRate = 0.0f;
     float lookPitchRate = 0.0f;

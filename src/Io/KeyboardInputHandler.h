@@ -97,6 +97,9 @@ class KeyboardInputHandler {
     AnalogInput _analogInput;
     float _lookRemainderYaw = 0.0f;
     float _lookRemainderPitch = 0.0f;
+    bool _sprintArmed = false;
+    bool _sprintActive = false;
+    bool _wasMoving = false;
 
     PlatformKey lastKeyPressed = PlatformKey::KEY_NONE;
     IndexedArray<Duration, INPUT_ACTION_FIRST_VALID, INPUT_ACTION_LAST_VALID> _repeatTimers;

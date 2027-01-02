@@ -1395,38 +1395,38 @@ void BLV_ProcessPartyActions() { // could this be combined with odm process acti
                 break;
 
             case PARTY_StrafeLeft:
-                pParty->velocity.x -= TrigLUT.sin(pParty->_viewYaw) * pParty->walkSpeed * fWalkSpeedMultiplier / 2;
-                pParty->velocity.y += TrigLUT.cos(pParty->_viewYaw) * pParty->walkSpeed * fWalkSpeedMultiplier / 2;
+                pParty->velocity.x -= TrigLUT.sin(pParty->_viewYaw) * pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier / 2;
+                pParty->velocity.y += TrigLUT.cos(pParty->_viewYaw) * pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier / 2;
                 party_walking_flag = true;
                 break;
 
             case PARTY_StrafeRight:
-                pParty->velocity.y -= TrigLUT.cos(pParty->_viewYaw) * pParty->walkSpeed * fWalkSpeedMultiplier / 2;
-                pParty->velocity.x += TrigLUT.sin(pParty->_viewYaw) * pParty->walkSpeed * fWalkSpeedMultiplier / 2;
+                pParty->velocity.y -= TrigLUT.cos(pParty->_viewYaw) * pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier / 2;
+                pParty->velocity.x += TrigLUT.sin(pParty->_viewYaw) * pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier / 2;
                 party_walking_flag = true;
                 break;
 
             case PARTY_WalkForward:
-                pParty->velocity.x += TrigLUT.cos(pParty->_viewYaw) * pParty->walkSpeed * fWalkSpeedMultiplier;
-                pParty->velocity.y += TrigLUT.sin(pParty->_viewYaw) * pParty->walkSpeed * fWalkSpeedMultiplier;
+                pParty->velocity.x += TrigLUT.cos(pParty->_viewYaw) * pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier;
+                pParty->velocity.y += TrigLUT.sin(pParty->_viewYaw) * pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier;
                 party_walking_flag = true;
                 break;
 
             case PARTY_WalkBackward:
-                pParty->velocity.x -= TrigLUT.cos(pParty->_viewYaw) * pParty->walkSpeed * fBackwardWalkSpeedMultiplier;
-                pParty->velocity.y -= TrigLUT.sin(pParty->_viewYaw) * pParty->walkSpeed * fBackwardWalkSpeedMultiplier;
+                pParty->velocity.x -= TrigLUT.cos(pParty->_viewYaw) * pParty->effectiveWalkSpeed() * fBackwardWalkSpeedMultiplier;
+                pParty->velocity.y -= TrigLUT.sin(pParty->_viewYaw) * pParty->effectiveWalkSpeed() * fBackwardWalkSpeedMultiplier;
                 party_walking_flag = true;
                 break;
 
             case PARTY_RunForward:
-                pParty->velocity.x += TrigLUT.cos(pParty->_viewYaw) * 2 * pParty->walkSpeed * fWalkSpeedMultiplier;
-                pParty->velocity.y += TrigLUT.sin(pParty->_viewYaw) * 2 * pParty->walkSpeed * fWalkSpeedMultiplier;
+                pParty->velocity.x += TrigLUT.cos(pParty->_viewYaw) * 2 * pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier;
+                pParty->velocity.y += TrigLUT.sin(pParty->_viewYaw) * 2 * pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier;
                 party_running_flag = true;
                 break;
 
             case PARTY_RunBackward:
-                pParty->velocity.x -= TrigLUT.cos(pParty->_viewYaw) * pParty->walkSpeed * fBackwardWalkSpeedMultiplier;
-                pParty->velocity.y -= TrigLUT.sin(pParty->_viewYaw) * pParty->walkSpeed * fBackwardWalkSpeedMultiplier;
+                pParty->velocity.x -= TrigLUT.cos(pParty->_viewYaw) * pParty->effectiveWalkSpeed() * fBackwardWalkSpeedMultiplier;
+                pParty->velocity.y -= TrigLUT.sin(pParty->_viewYaw) * pParty->effectiveWalkSpeed() * fBackwardWalkSpeedMultiplier;
                 party_walking_flag = true;
                 break;
 
@@ -1453,7 +1453,7 @@ void BLV_ProcessPartyActions() { // could this be combined with odm process acti
             case PARTY_Jump:
                 if ((!isAboveGround || pParty->pos.z <= floorZ + 6 && pParty->velocity.z <= 0) && pParty->jump_strength) {
                     isAboveGround = true;
-                    pParty->velocity.z += pParty->jump_strength * 96;
+                    pParty->velocity.z += static_cast<float>(pParty->jump_strength) * 96.0f * std::sqrt(engine->config->controller.JumpHeightMultiplier.value());
                 }
                 break;
             default:
@@ -1477,16 +1477,16 @@ void BLV_ProcessPartyActions() { // could this be combined with odm process acti
             float dirX = cos_y * currentAnalogInput.moveY + sin_y * currentAnalogInput.moveX;
             float dirY = sin_y * currentAnalogInput.moveY - cos_y * currentAnalogInput.moveX;
 
-            bool running = pParty->uFlags2 & PARTY_FLAGS_2_RUNNING;
-            float speed = pParty->walkSpeed * fWalkSpeedMultiplier * currentAnalogInput.moveMagnitude * (running ? 2.0f : 1.0f);
-            pParty->velocity.x += dirX * speed;
-            pParty->velocity.y += dirY * speed;
-
-            if (running) {
+            bool sprinting = currentAnalogInput.sprintActive;
+            float speed = pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier * currentAnalogInput.moveMagnitude;
+            if (sprinting) {
+                speed *= engine->config->controller.SprintSpeedMultiplier.value();
                 party_running_flag = true;
             } else {
                 party_walking_flag = true;
             }
+            pParty->velocity.x += dirX * speed;
+            pParty->velocity.y += dirY * speed;
         }
     }
 

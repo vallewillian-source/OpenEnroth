@@ -106,7 +106,6 @@ bool GamepadInputRouter::isActionPressedThisFrame(InputAction action) const {
     case INPUT_ACTION_OPEN_SPELLBOOK:   return _isButtonPressedThisFrame[GAMEPAD_BUTTON_Y];
     case INPUT_ACTION_ATTACK:           return _isButtonPressedThisFrame[GAMEPAD_BUTTON_ZR];
     case INPUT_ACTION_QUICK_CAST:       return _isButtonPressedThisFrame[GAMEPAD_BUTTON_ZL];
-    case INPUT_ACTION_TOGGLE_ALWAYS_RUN: return _isButtonPressedThisFrame[GAMEPAD_BUTTON_L3];
     case INPUT_ACTION_CENTER_VIEW:      return _isButtonPressedThisFrame[GAMEPAD_BUTTON_R3];
     case INPUT_ACTION_NEXT_CHAR:
         return _isButtonPressedThisFrame[GAMEPAD_BUTTON_DPAD_RIGHT] || _isButtonPressedThisFrame[GAMEPAD_BUTTON_DPAD_LEFT];
@@ -126,7 +125,6 @@ bool GamepadInputRouter::isActionDownThisFrame(InputAction action) const {
     case INPUT_ACTION_OPEN_SPELLBOOK:   return isButtonDownThisFrame(GAMEPAD_BUTTON_Y);
     case INPUT_ACTION_ATTACK:           return isButtonDownThisFrame(GAMEPAD_BUTTON_ZR);
     case INPUT_ACTION_QUICK_CAST:       return isButtonDownThisFrame(GAMEPAD_BUTTON_ZL);
-    case INPUT_ACTION_TOGGLE_ALWAYS_RUN: return isButtonDownThisFrame(GAMEPAD_BUTTON_L3);
     case INPUT_ACTION_CENTER_VIEW:      return isButtonDownThisFrame(GAMEPAD_BUTTON_R3);
     case INPUT_ACTION_NEXT_CHAR:
         return isButtonDownThisFrame(GAMEPAD_BUTTON_DPAD_RIGHT) || isButtonDownThisFrame(GAMEPAD_BUTTON_DPAD_LEFT);
@@ -140,6 +138,10 @@ bool GamepadInputRouter::isReverseCycleDownThisFrame() const {
     if (_context != GAMEPAD_CONTEXT_GAMEPLAY)
         return false;
     return isButtonDownThisFrame(GAMEPAD_BUTTON_DPAD_LEFT) && !isButtonDownThisFrame(GAMEPAD_BUTTON_DPAD_RIGHT);
+}
+
+bool GamepadInputRouter::isSprintPressedThisFrame() const {
+    return _context == GAMEPAD_CONTEXT_GAMEPLAY && _isButtonPressedThisFrame[GAMEPAD_BUTTON_L3];
 }
 
 void GamepadInputRouter::setReverseCycleLatched(bool latched) {

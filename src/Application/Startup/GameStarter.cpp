@@ -96,6 +96,13 @@ void GameStarter::initialize() {
 #endif
         MM_INFO("Could not read configuration file '{}'! Loaded default configuration instead!", ufs->displayPath(configName));
     }
+
+    // Carry persisted old look speed defaults forward to the faster tuning.
+    if (_config->controller.LookYawSpeed.value() == 500.0f)
+        _config->controller.LookYawSpeed.setValue(650.0f);
+    if (_config->controller.LookPitchSpeed.value() == 300.0f)
+        _config->controller.LookPitchSpeed.setValue(390.0f);
+
     MM_INFO("Built in resource override is {}.", _config->debug.OverrideBuiltInResources.value() ? "enabled" : "disabled");
 
     // Patch config.
