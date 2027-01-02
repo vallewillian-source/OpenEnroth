@@ -20,8 +20,8 @@ class ModConfig : public ConfigSection {
         "Changes take effect after restarting the game."};
 
     ConfigEntry<bool> StaticModels = {this, "static_models", false,
-        "Enable the static models module, which draws 3D models listed in models.json on outdoor maps. "
-        "Changes take effect after restarting the game."};
+        "Enable the static models module, which draws 3D models listed in models.json on outdoor maps and makes them "
+        "solid for the party. Changes take effect after restarting the game."};
 
     ConfigEntry<bool> HudSkin = {this, "hud_skin", false,
         "Enable the HUD skin module, which loads the fullscreen HUD panel frames from the hud folder of mod packages. "

@@ -30,19 +30,20 @@ Contract:
 | Item | Value |
 |---|---|
 | Interface | `src/Engine/ModHooks/StaticModelSource.h`, `StaticModelSource::modelsForMap()` |
-| Engine call site | `OpenGLRenderer::DrawStaticModels()` in `src/Engine/Graphics/Renderer/OpenGLRenderer.cpp`, called from `OutdoorLocation::ExecDraw()` in `src/Engine/Graphics/Outdoor.cpp` after `DrawOutdoorBuildings()` |
-| Owner | Engine graphics renderer |
+| Engine call site | `OpenGLRenderer::DrawStaticModels()` in `src/Engine/Graphics/Renderer/OpenGLRenderer.cpp`, called from `OutdoorLocation::ExecDraw()` in `src/Engine/Graphics/Outdoor.cpp` after `DrawOutdoorBuildings()`, and `OutdoorLocation::Initialize()` in `src/Engine/Graphics/Outdoor.cpp`, which builds `StaticModelCollision` for movement and floor checks |
+| Owner | Engine graphics renderer and outdoor collision |
 | Implementation | `ModelPackages` in `src/Mods/Models/ModelPackages.cpp`, created by `ModSystem` |
-| Installed by | `GameStarter::initialize()` in `src/Application/Startup/GameStarter.cpp`, through `Renderer::setStaticModelSource()` after renderer initialization |
+| Installed by | `GameStarter::initialize()` in `src/Application/Startup/GameStarter.cpp`, through `Renderer::setStaticModelSource()` after renderer initialization and through `Engine::setStaticModelSource()` before `Engine::Initialize()` |
 | Tests | None yet. |
 
 Contract:
 
-- `modelsForMap(mapFileName)` receives the map table file name, such as `out01.odm`. The renderer asks for it on the first draw of a map.
+- `modelsForMap(mapFileName)` receives the map table file name, such as `out01.odm`. The collision index asks for the models when an outdoor map initializes, and the renderer asks for them on the first draw of a map.
 - Returned models are already in engine world coordinates: Z up, +X east, +Y north. glTF (x, y, z) becomes (x, -z, y), then scaled, rotated by heading (0 east, 90 north) and translated by position.
 - Each batch is a triangle list for one material. Materials carry PNG images for color, normal and roughness.
 - The renderer uploads the mesh and the textures once per map entry, with mipmaps, decoding one PNG at a time and freeing the decoded pixels before the next image. GPU resources are released when the map changes and when the shaders reload.
-- The pointer is null when `static_models` is off or no package lists any model. With a null pointer nothing is drawn and the frame is unchanged.
+- Collision copies the triangle positions of every batch into a uniform 3D grid and releases the parsed models and texture blobs. Both sides of every triangle are solid. The party body cannot pass through walls, roofs and other obstacles, and turns to slide along them. Triangles fully within 60 cm above the party's feet count as low steps and do not block. Up-facing surfaces flatter than about 26 degrees within that height act as walkable floors and are followed by `ODM_GetFloorLevel()`.
+- The pointer is null when `static_models` is off or no package lists any model. With a null pointer nothing is drawn, `StaticModelCollision` stays empty and collision is unchanged.
 - Missing or invalid `models.json` or `.glb` files produce a warning and are skipped. The game keeps running.
 - Before drawing, the model bounds are tested against the camera frustum and the near and far clip distances. Back faces are culled and depth testing is enabled. The shader uses the same sun, fog and gamma as the outdoor buildings.
 

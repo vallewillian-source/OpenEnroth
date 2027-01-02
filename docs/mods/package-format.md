@@ -19,7 +19,7 @@ A mod package is a folder under `~/.openenroth/mods/<id>/` with a `mod.json` man
 
 `bitmaps/` is read by the `AssetPacks` module. A PNG in `bitmaps/` replaces the entry with the same name in `bitmaps.lod`, ignoring case and the `.png` suffix. The PNG must have the same width and height as the original.
 
-`models/` is read by the `Models` module, which also needs a `models.json` file at the package root. Model files stay in `models/`. The GLB parser accepts one embedded buffer, triangle primitives with `POSITION`, `NORMAL`, `TEXCOORD_0` and indices, scene nodes with translation and rotation only, materials with base color, normal and metallic-roughness PNG images, and no extensions.
+`models/` is read by the `Models` module, which also needs a `models.json` file at the package root. Model files stay in `models/`. The module draws the models on outdoor maps and makes their triangles solid for party movement and floor checks, in the same world transform described below. The GLB parser accepts one embedded buffer, triangle primitives with `POSITION`, `NORMAL`, `TEXCOORD_0` and indices, scene nodes with translation and rotation only, materials with base color, normal and metallic-roughness PNG images, and no extensions.
 
 `hud/` is read by the `HudSkin` module. It holds the 41 HUD panel frames listed in `src/Engine/ModHooks/HudSkinSource.h` (`hudPieceTable`), one PNG per state, with the file name and pixel size of the contract. Each file is an 8-bit RGBA PNG with straight alpha. `ui_comp_painel.png` and `ui_bib_painel.png` are 128x128 nine-slice frames with a 40 px margin. Unknown `.png` files in `hud/` produce a warning and are ignored. Frames are decoded on the first request.
 
@@ -83,7 +83,7 @@ packages = example-texture, 1567-nau, 1567-ui
 ```
 
 - `asset_packs` enables the texture module. The default is `false`.
-- `static_models` enables the 3D models module. The default is `false`.
+- `static_models` enables the 3D models module, which draws the listed models and makes them solid for the party. The default is `false`.
 - `hud_skin` enables the HUD skin module. The default is `false`.
 - `packages` is a comma-separated list of package folder names in load order. **Only packages listed in `packages` are loaded.** A folder that exists under `~/.openenroth/mods/` but is not listed is ignored.
 - Each module reads packages only when its own option is `true`. A module set to `false` stays off even when `packages` lists package names. `hud_skin` on its own reads the listed packages, without another module enabled. With every module off, the `mods` folder is not read.

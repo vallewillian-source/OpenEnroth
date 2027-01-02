@@ -38,6 +38,7 @@ class StatusBar;
 class EngineCallObserver;
 class CampaignRules;
 class HudSkinSource;
+class StaticModelSource;
 struct IndoorLocation;
 struct OutdoorLocation;
 struct LightsStack_StationaryLight_;
@@ -156,6 +157,19 @@ class Engine {
      */
     HudSkinSource *hudSkinSource() const { return _hudSkinSource; }
 
+    /**
+     * Installs the hook that supplies static models for drawing and collision. Must be called before the first map
+     * loads.
+     *
+     * @param source                    Hook owned by ModSystem, or null when static_models is off.
+     */
+    void setStaticModelSource(StaticModelSource *source) { _staticModelSource = source; }
+
+    /**
+     * @return                          Hook that supplies static models, or null when static_models is off.
+     */
+    StaticModelSource *staticModelSource() const { return _staticModelSource; }
+
     void toggleOverlays();
     void disableOverlays();
 
@@ -195,6 +209,7 @@ class Engine {
     std::unique_ptr<ResourceManager> _resourceManager;
     const CampaignRules *_campaignRules = nullptr;
     HudSkinSource *_hudSkinSource = nullptr;
+    StaticModelSource *_staticModelSource = nullptr;
 };
 
 extern Engine *engine;
