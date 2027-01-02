@@ -3,6 +3,8 @@
 #include <string>
 
 #include "Library/Geometry/Rect.h"
+#include "Library/Geometry/Size.h"
+#include "Library/Image/Image.h"
 
 /**
  * @param rect                          Screen rect to draw the minimap at.
@@ -15,4 +17,20 @@
  */
 void GameUI_DrawMinimap(const Recti &rect, int zoom);
 
+/**
+ * Renders the minimap into an image of the given size, for drawing on the fullscreen panels layer.
+ *
+ * @param size                          Image size in pixels. The image keeps the world coverage of the classic
+ *                                      137x117 minimap, scaled to the size.
+ * @param zoom                          Minimap zoom, with the same meaning as in GameUI_DrawMinimap.
+ * @return                              Rendered minimap image, without the compass strip and the panel frame.
+ */
+RgbaImage GameUI_RenderMinimapImage(Sizei size, int zoom);
+
 std::string GameUI_GetMinimapHintText();
+
+/**
+ * @param viewportRect                  Minimap viewport rectangle in logical click units.
+ * @return                              Hint text for the mouse position over the given viewport.
+ */
+std::string GameUI_GetMinimapHintText(const Recti &viewportRect);

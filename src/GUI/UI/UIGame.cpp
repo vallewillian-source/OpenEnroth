@@ -1,6 +1,8 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <algorithm>
+#include <cmath>
+#include <vector>
 #include <array>
 #include <span>
 #include <string>
@@ -16,6 +18,7 @@
 #include "Engine/Engine.h"
 #include "Engine/Resources/ResourceManager.h"
 #include "Engine/EngineGlobals.h"
+#include "Engine/mm7_data.h"
 #include "Engine/Evt/Processor.h"
 #include "Engine/Tables/DecorationTable.h"
 #include "Engine/Objects/Decoration.h"
@@ -51,15 +54,19 @@
 #include "GUI/UI/UIHouses.h"
 #include "GUI/UI/UIStatusBar.h"
 #include "GUI/UI/UISpellbook.h"
+#include "GUI/Hud/EffectsStripPanel.h"
 #include "GUI/Hud/FollowersPanel.h"
 #include "GUI/Hud/HudVisibility.h"
 #include "GUI/Hud/LibraryPanel.h"
+#include "GUI/Hud/MinimapPanel.h"
 #include "GUI/Hud/StatusPanel.h"
+#include "GUI/Widgets/MinimapWidget.h"
 
 #include "Io/InputEnumFunctions.h"
 #include "Io/Mouse.h"
 
 #include "Media/Audio/AudioPlayer.h"
+#include "Media/MediaPlayer.h"
 
 #include "Core/Serialization/PlatformKeySerialization.h"
 
@@ -722,6 +729,11 @@ static LibraryPanel &gameLibraryPanel() {
     return panel;
 }
 
+static MinimapPanel &gameMinimapPanel() {
+    static MinimapPanel panel(gameHudSkin());
+    return panel;
+}
+
 class HudPanelDrawTarget final : public HudDrawTarget {
  public:
     virtual void drawImage(const RgbaImage &image, const Recti &srcRect, const Recti &dstRect, Color tint) override {
@@ -1096,6 +1108,117 @@ void GameUI_DrawRightColumn() {
     }
 }
 
+void GameUI_DrawMinimapPanel() {
+    if (!GameUI_HudPanelsActive() || pMovie_Track || uGameState == GAME_STATE_CHANGE_LOCATION)
+        return;
+
+    HudLayout layout = currentHudLayout();
+    const HudPieceRects viewport = layout.minimapViewport();
+    if (viewport.art.isEmpty())
+        return;
+
+    RgbaImage minimapImage = GameUI_RenderMinimapImage(viewport.art.size(), viewparams->uMinimapZoom);
+
+    MinimapPanelView view;
+    view.minimap = &minimapImage;
+
+    if (game_ui_minimap_compass) {
+        const RgbaImage &compass = game_ui_minimap_compass->rgba();
+        const int windowWidth = 26;
+        const int srcWidth = std::min(windowWidth, compass.width());
+        if (srcWidth > 0 && compass.height() > 0) {
+            // The classic compass window is 26 logical pixels wide and slides with the view yaw.
+            int srcX = 256 - static_cast<int>(std::floor(static_cast<float>(pParty->_viewYaw) * 0.1171875f + 0.5f));
+            srcX = std::clamp(srcX, 0, std::max(0, compass.width() - srcWidth));
+            view.compass = &compass;
+            view.compassSrc = Recti(srcX, 0, srcWidth, compass.height());
+        }
+    }
+
+    if (game_ui_btn_zoomin && game_ui_btn_zoomin->width() > 0 && game_ui_btn_zoomin->height() > 0)
+        view.zoomIn = &game_ui_btn_zoomin->rgba();
+    if (game_ui_btn_zoomout && game_ui_btn_zoomout->width() > 0 && game_ui_btn_zoomout->height() > 0)
+        view.zoomOut = &game_ui_btn_zoomout->rgba();
+
+    const Pointi mouseLogical = mouse->position();
+    view.zoomInHighlighted = layout.minimapZoomIn().logical.contains(mouseLogical);
+    view.zoomOutHighlighted = layout.minimapZoomOut().logical.contains(mouseLogical);
+
+    render->BeginPanelLayer();
+    HudPanelDrawTarget target;
+    gameMinimapPanel().draw(layout, view, target);
+    render->EndPanelLayer();
+}
+
+void GameUI_DrawPartyEffects() {
+    if (!isFullscreenGameplay())
+        return;
+
+    std::vector<EffectsStripItem> items;
+    items.reserve(18);
+    for (int i = 0; i < static_cast<int>(spellBuffsAtRightPanel.size()); ++i) {
+        if (!pParty->pPartyBuffs[spellBuffsAtRightPanel[i]].Active())
+            continue;
+        const std::shared_ptr<GraphicsImage> &icon = party_buff_icons[i];
+        if (!icon || icon->width() < 16 || icon->height() < 8)
+            continue;
+        const AtlasLayout atlas({16, 8}, {icon->width() / 16, icon->height() / 8});
+        const int frame = (animTimer->time().realtimeMilliseconds() / 20 + 20 * pPartySpellbuffsUI_smthns[i]) % 126;
+        items.push_back({&icon->rgba(), atlas[frame], Color(255, 255, 255)});
+    }
+
+    const Duration frameTime = animTimer->time() * 50 / 128;
+    auto pushIcon = [&items](const std::shared_ptr<GraphicsImage> &icon) {
+        if (icon && icon->width() > 0 && icon->height() > 0)
+            items.push_back({&icon->rgba(), Recti(0, 0, icon->width(), icon->height()), Color(255, 255, 255)});
+    };
+
+    if (pParty->FlyActive())
+        pushIcon(pIconsFrameTable->animationFrame(uIconIdx_FlySpell, pParty->bFlying ? frameTime : 0_ticks));
+    if (pParty->WaterWalkActive())
+        pushIcon(pIconsFrameTable->animationFrame(uIconIdx_WaterWalk,
+                                                  (pParty->uFlags & PARTY_FLAG_STANDING_ON_WATER) ? frameTime : 0_ticks));
+    if (pParty->TorchlightActive())
+        pushIcon(pIconsFrameTable->animationFrame(game_ui_torchLight, animTimer->time()));
+    if (pParty->wizardEyeActive())
+        pushIcon(pIconsFrameTable->animationFrame(game_ui_wizardEye, animTimer->time()));
+
+    if (items.empty())
+        return;
+
+    HudLayout layout = currentHudLayout();
+    render->BeginPanelLayer();
+    HudPanelDrawTarget target;
+    EffectsStripPanel panel;
+    panel.draw(layout, items, target);
+    render->EndPanelLayer();
+}
+
+void GameUI_DrawStatusTextLine() {
+    if (!render->isFullscreenHud() || !engine || !engine->_statusBar)
+        return;
+    if (engine->_statusBar->get().empty())
+        return;
+
+    // The strip keeps the place above the status panel even while the panel itself is hidden by its toggle.
+    HudLayout layout = currentHudLayout(true);
+    const HudPieceRects strip = layout.statusTextLine();
+    if (strip.art.isEmpty() || strip.logical.isEmpty())
+        return;
+
+    render->BeginPanelLayer();
+    HudPanelDrawTarget target;
+    target.fillRect(strip.art, hudPalette.Glass);
+    const int border = std::max(1, static_cast<int>(std::lround(2.0 * layout.scale())));
+    target.fillRect(Recti(strip.art.x, strip.art.y, strip.art.w, border), hudPalette.Sage);
+    target.fillRect(Recti(strip.art.x, strip.art.y + strip.art.h - border, strip.art.w, border), hudPalette.Sage);
+    target.fillRect(Recti(strip.art.x, strip.art.y, border, strip.art.h), hudPalette.Sage);
+    target.fillRect(Recti(strip.art.x + strip.art.w - border, strip.art.y, border, strip.art.h), hudPalette.Sage);
+    render->EndPanelLayer();
+
+    engine->_statusBar->drawTextCentered(strip.logical);
+}
+
 bool GameUI_HandleHudPanelClick(Pointi logical) {
     if (!GameUI_HudPanelsActive() || pGUIWindow_CastTargetedSpell)
         return false;
@@ -1113,6 +1236,20 @@ bool GameUI_HandleHudPanelClick(Pointi logical) {
             scrollHirelings(-1);
         } else if (followerHit.kind == FollowerHitKind::FOLLOWER_HIT_ARROW_DOWN) {
             scrollHirelings(1);
+        }
+        return true;
+    }
+
+    const MinimapHit minimapHit = MinimapPanel::hitTest(layout, logical);
+    if (minimapHit.kind != MinimapHitKind::MINIMAP_HIT_NONE) {
+        if (minimapHit.kind == MinimapHitKind::MINIMAP_HIT_ZOOM_IN) {
+            engine->_messageQueue->clear();
+            engine->_messageQueue->addMessageCurrentFrame(UIMSG_ClickZoomInBtn, 0, 0);
+        } else if (minimapHit.kind == MinimapHitKind::MINIMAP_HIT_ZOOM_OUT) {
+            engine->_messageQueue->clear();
+            engine->_messageQueue->addMessageCurrentFrame(UIMSG_ClickZoomOutBtn, 0, 0);
+        } else if (minimapHit.kind == MinimapHitKind::MINIMAP_HIT_VIEWPORT) {
+            GameUI_handleHintMessage(UIMSG_ShowStatus_DateTime, 0);
         }
         return true;
     }
@@ -1154,6 +1291,25 @@ bool GameUI_WriteHudPanelHint(Pointi logical) {
                 engine->_statusBar->clearPermanent();
         } else {
             engine->_statusBar->clearPermanent();
+        }
+        return true;
+    }
+
+    const MinimapHit minimapHit = MinimapPanel::hitTest(layout, logical);
+    if (minimapHit.kind != MinimapHitKind::MINIMAP_HIT_NONE) {
+        switch (minimapHit.kind) {
+        case MinimapHitKind::MINIMAP_HIT_ZOOM_IN:
+            engine->_statusBar->setPermanent(LSTR_ZOOM_IN);
+            break;
+        case MinimapHitKind::MINIMAP_HIT_ZOOM_OUT:
+            engine->_statusBar->setPermanent(LSTR_ZOOM_OUT);
+            break;
+        case MinimapHitKind::MINIMAP_HIT_VIEWPORT:
+            engine->_statusBar->setPermanent(GameUI_GetMinimapHintText(layout.minimapViewport().logical));
+            break;
+        default:
+            engine->_statusBar->clearPermanent();
+            break;
         }
         return true;
     }

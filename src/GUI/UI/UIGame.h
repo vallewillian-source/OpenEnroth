@@ -31,6 +31,21 @@ bool GameUI_HandleHudPanelClick(Pointi logical);
  * @return                          Whether the point is inside a panel and the hint was handled.
  */
 bool GameUI_WriteHudPanelHint(Pointi logical);
+
+/**
+ * Draws the fullscreen minimap panel with its zoom buttons and compass strip.
+ */
+void GameUI_DrawMinimapPanel();
+
+/**
+ * Draws the active party effect icons in the strip at the top left.
+ */
+void GameUI_DrawPartyEffects();
+
+/**
+ * Draws the status text line just above the status panel, only when there is text to show.
+ */
+void GameUI_DrawStatusTextLine();
 void GameUI_LoadPlayerPortraitsAndVoices();
 void GameUI_ReloadPlayerPortraits(int player_id, int face_id);
 void GameUI_WritePointedObjectStatusString();

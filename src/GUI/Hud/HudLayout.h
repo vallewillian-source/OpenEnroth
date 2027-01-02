@@ -182,6 +182,39 @@ class HudLayout {
     [[nodiscard]] HudPieceRects libraryActionIcon(int index) const;
 
     /**
+     * @return                          Rects of the 137x117 logical minimap viewport inside the minimap panel, or
+     *                                  empty rects when the panel is hidden.
+     */
+    [[nodiscard]] HudPieceRects minimapViewport() const;
+
+    /**
+     * @return                          Rects of the minimap zoom in button under the viewport, or empty rects.
+     */
+    [[nodiscard]] HudPieceRects minimapZoomIn() const;
+
+    /**
+     * @return                          Rects of the minimap zoom out button under the viewport, or empty rects.
+     */
+    [[nodiscard]] HudPieceRects minimapZoomOut() const;
+
+    /**
+     * @return                          Rects of the compass strip beside the zoom buttons, or empty rects.
+     */
+    [[nodiscard]] HudPieceRects minimapCompass() const;
+
+    /**
+     * @param index                     Effect icon index from the left, starting at 0. At most 18 icons are laid out.
+     * @return                          Rects of one party effect slot in the top left strip, or empty rects.
+     */
+    [[nodiscard]] HudPieceRects partyEffectSlot(int index) const;
+
+    /**
+     * @return                          Rects of the text line strip just above the status panel, or empty rects when
+     *                                  the status panel is hidden in this layout.
+     */
+    [[nodiscard]] HudPieceRects statusTextLine() const;
+
+    /**
      * @param art                       Rectangle in panels layer pixels.
      * @return                          Same rectangle in logical click units.
      */

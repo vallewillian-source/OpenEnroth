@@ -1,5 +1,6 @@
 #include "UIStatusBar.h"
 
+#include <algorithm>
 #include <string>
 
 #include "Engine/AssetsManager.h"
@@ -30,6 +31,20 @@ void StatusBar::drawText() {
     const std::string &status = get();
     if (status.length() > 0)
         GUIWindow::DrawText(assets->pFontLucida.get(), { assets->pFontLucida->AlignText_Center(450, status) + 11, 357}, uGameUIFontMain, status, pPrimaryWindow->frameRect, 0, uGameUIFontShadow);
+}
+
+void StatusBar::drawTextCentered(const Recti &rect) {
+    const std::string &status = get();
+    if (status.empty() || rect.isEmpty())
+        return;
+
+    const Recti logical = render->logicalRect();
+    const Recti frame(Pointi(), logical.size());
+    const int textHeight = assets->pFontLucida->GetHeight();
+    const int x = rect.x + assets->pFontLucida->AlignText_Center(rect.w, status);
+    const int y = rect.y + std::max(0, (rect.h - textHeight) / 2);
+    GUIWindow::DrawText(assets->pFontLucida.get(), {x, y}, uGameUIFontMain, status, frame,
+                        logical.y + logical.h, uGameUIFontShadow);
 }
 
 void StatusBar::drawForced(std::string_view str, Color color) {

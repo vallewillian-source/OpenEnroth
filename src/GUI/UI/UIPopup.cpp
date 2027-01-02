@@ -37,6 +37,7 @@
 #include "GUI/GUIMessageQueue.h"
 #include "GUI/Hud/FollowersPanel.h"
 #include "GUI/Hud/LibraryPanel.h"
+#include "GUI/Hud/MinimapPanel.h"
 #include "GUI/UI/UICharacter.h"
 #include "GUI/UI/UIPopup.h"
 
@@ -1788,6 +1789,12 @@ void UI_OnMouseRightClick(Pointi mousePos) {
             return;
         if (LibraryPanel::hitTest(layout, mousePos).kind != LibraryHitKind::LIBRARY_HIT_NONE)
             return;
+        if (current_screen_type == SCREEN_GAME &&
+            MinimapPanel::hitTest(layout, mousePos).kind != MinimapHitKind::MINIMAP_HIT_NONE) {
+            Recti popupRect(130, 140, 256, 64);
+            GUIWindow::DrawMessageBox(popupRect, GameUI_GetMinimapHintText(layout.minimapViewport().logical));
+            return;
+        }
     }
 
     switch (current_screen_type) {
