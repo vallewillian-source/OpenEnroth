@@ -70,6 +70,23 @@ static constexpr int minimapX = 1556;
 static constexpr int minimapY = 24;
 static constexpr int minimapWidth = 340;
 static constexpr int minimapHeight = 319;
+static constexpr int minimapMargin = 16;
+// 137x117 logical units at 2.25 art pixels per logical unit in the 1920x1080 reference.
+static constexpr int minimapViewportWidth = 308;
+static constexpr int minimapViewportHeight = 263;
+static constexpr int minimapButtonY = minimapMargin + minimapViewportHeight + 8;
+static constexpr int minimapButtonWidth = 34;
+static constexpr int minimapButtonHeight = 24;
+static constexpr int minimapButtonGap = 8;
+
+static constexpr int partyEffectX = 24;
+static constexpr int partyEffectY = 24;
+static constexpr int partyEffectSize = 40;
+static constexpr int partyEffectStep = 48;
+static constexpr int partyEffectMaxCount = 18;
+
+static constexpr int statusTextLineHeight = 36;
+static constexpr int statusTextLineGap = 6;
 
 static Recti scaledRect(float x1, float y1, float x2, float y2) {
     const int left = static_cast<int>(std::lround(x1));
@@ -285,6 +302,46 @@ HudPieceRects HudLayout::libraryActionIcon(int index) const {
                         Recti(libraryMargin + index * libraryActionStep + libraryActionIconOffsetX,
                               libraryActionY + libraryActionIconOffsetY,
                               libraryActionIconSize, libraryActionIconSize));
+}
+
+HudPieceRects HudLayout::minimapViewport() const {
+    return panelSubRect(HUD_PANEL_MINIMAP,
+                        Recti(minimapMargin, minimapMargin, minimapViewportWidth, minimapViewportHeight));
+}
+
+HudPieceRects HudLayout::minimapZoomIn() const {
+    return panelSubRect(HUD_PANEL_MINIMAP,
+                        Recti(minimapMargin, minimapButtonY, minimapButtonWidth, minimapButtonHeight));
+}
+
+HudPieceRects HudLayout::minimapZoomOut() const {
+    return panelSubRect(HUD_PANEL_MINIMAP,
+                        Recti(minimapMargin + minimapButtonWidth + minimapButtonGap, minimapButtonY,
+                              minimapButtonWidth, minimapButtonHeight));
+}
+
+HudPieceRects HudLayout::minimapCompass() const {
+    const int x = minimapMargin + 2 * minimapButtonWidth + 2 * minimapButtonGap;
+    return panelSubRect(HUD_PANEL_MINIMAP,
+                        Recti(x, minimapButtonY, minimapViewportWidth - (x - minimapMargin), minimapButtonHeight));
+}
+
+HudPieceRects HudLayout::partyEffectSlot(int index) const {
+    if (index < 0 || index >= partyEffectMaxCount)
+        return {};
+
+    const Recti reference(partyEffectX + index * partyEffectStep, partyEffectY, partyEffectSize, partyEffectSize);
+    return rectFromReference(reference, false);
+}
+
+HudPieceRects HudLayout::statusTextLine() const {
+    const HudPieceRects status = panel(HUD_PANEL_STATUS);
+    if (status.reference.isEmpty())
+        return {};
+
+    const Recti reference(status.reference.x, status.reference.y - statusTextLineHeight - statusTextLineGap,
+                          status.reference.w, statusTextLineHeight);
+    return rectFromReference(reference, false);
 }
 
 Recti HudLayout::toLogical(const Recti &art) const {

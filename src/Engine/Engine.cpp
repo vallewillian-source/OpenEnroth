@@ -233,8 +233,10 @@ void Engine::DrawGUI() {
 
     if (render->isFullscreenHud()) {
         GameUI_DrawRightColumn();
+        GameUI_DrawMinimapPanel();
         if (current_screen_type == SCREEN_GAME) {
             GameUI_DrawStatusPanel();
+            GameUI_DrawPartyEffects();
             if (!pMovie_Track) {
                 spell_fx_renderer->DrawPlayerBuffAnims();
                 turnBasedOverlay.drawOver(GameUI_TurnOverlayAnchor());
@@ -249,7 +251,7 @@ void Engine::DrawGUI() {
                 GameUI_DrawTorchlightAndWizardEye();
             }
         }
-        _statusBar->drawText();
+        GameUI_DrawStatusTextLine();
     } else {
         GameUI_DrawRightPanelFrames();
         _statusBar->draw();

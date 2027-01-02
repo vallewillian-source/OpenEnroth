@@ -6,6 +6,7 @@
 #include "Engine/Localization.h"
 
 #include "Library/Color/Color.h"
+#include "Library/Geometry/Rect.h"
 
 class StatusBar {
  public:
@@ -19,6 +20,15 @@ class StatusBar {
      * Draws only the status text, without the status bar background.
      */
     void drawText();
+
+    /**
+     * Draws the current status text centered in the given rectangle, in logical click units.
+     *
+     * Does nothing when there is no text to show.
+     *
+     * @param rect                      Rectangle in logical click units.
+     */
+    void drawTextCentered(const Recti &rect);
 
     void drawForced(std::string_view str, Color color);
     void update();
