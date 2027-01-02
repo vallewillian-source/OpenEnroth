@@ -38,7 +38,8 @@ static constexpr size_t plantRecordSize = 12;
 static constexpr uint8_t plantFlagMirrored = 0x1;
 static constexpr double regionSize = 16 * 512.0; // 16 x 16 terrain cells.
 static constexpr float baseSink = 16.0f; // Sinks the base so plants do not float on slopes.
-static constexpr int maxVegetationBillboards = 4600;
+static constexpr int maxVegetationBillboards = 4600; // Without the atlas, plants share the MAX_BILLBOARDS_D3D billboards.
+static constexpr int maxAtlasVegetationBillboards = 14000;
 static constexpr int atlasMinWidth = 1024;
 static constexpr int atlasPadding = 4;
 static constexpr int atlasMaxSize = 4096;
@@ -548,6 +549,7 @@ void OutdoorVegetation::draw() {
     });
 
     const float fadeStart = maxDistance * (1.0f - fadeFraction);
+    const int maxPlants = _atlas ? maxAtlasVegetationBillboards : maxVegetationBillboards;
     int drawn = 0;
     bool limitReached = false;
 
@@ -570,11 +572,10 @@ void OutdoorVegetation::draw() {
             if (growth <= 0.0f)
                 continue;
 
-            if (drawn >= maxVegetationBillboards) {
+            if (drawn >= maxPlants) {
                 if (!_limitReported) {
                     _limitReported = true;
-                    MM_WARNING("Vegetation billboard limit of {} reached, some plants are not drawn",
-                               maxVegetationBillboards);
+                    MM_WARNING("Vegetation billboard limit of {} reached, some plants are not drawn", maxPlants);
                 }
                 limitReached = true;
                 break;
