@@ -463,6 +463,18 @@ class GameConfig : public Config {
                               "Draw the world across the whole window with the HUD panels layered on top. "
                               "Off keeps the classic 640x480 interface."};
 
+        Bool HudShowStatus = {this, "hud_show_status", true,
+                              "Show the status panel in fullscreen HUD mode."};
+
+        Bool HudShowFollowers = {this, "hud_show_followers", true,
+                                 "Show the followers panel in fullscreen HUD mode."};
+
+        Bool HudShowLibrary = {this, "hud_show_library", true,
+                               "Show the library panel in fullscreen HUD mode."};
+
+        Bool HudShowMinimap = {this, "hud_show_minimap", true,
+                               "Show the minimap panel in fullscreen HUD mode."};
+
         Int Gamma = {this, "gamma", 4, &ValidateGamma, "Gamma level, can be used to adjust brightness."};
 
         Int HouseMovieX1 = {this, "house_movie_x1", 8, "Viewport top-left offset for in-house movies."};
@@ -629,6 +641,10 @@ class GameConfig : public Config {
         Key Escape = {this, INPUT_ACTION_ESCAPE, "escape", PlatformKey::KEY_ESCAPE, "Escape key."};
         Key ToggleMouseLook = {this, INPUT_ACTION_TOGGLE_MOUSE_LOOK, "toggle_mouse_look", PlatformKey::KEY_F10, "Toggle mouse look key."};
         Key ToggleWindowMode = {this, INPUT_ACTION_TOGGLE_WINDOW_MODE, "toggle_window_mode", PlatformKey::KEY_F11, "Toggle window mode key."};
+        Key ToggleHudStatus = {this, INPUT_ACTION_TOGGLE_HUD_STATUS, "toggle_hud_status", PlatformKey::KEY_F1, "Toggle status panel key. Used with Ctrl."};
+        Key ToggleHudFollowers = {this, INPUT_ACTION_TOGGLE_HUD_FOLLOWERS, "toggle_hud_followers", PlatformKey::KEY_F2, "Toggle followers panel key. Used with Ctrl."};
+        Key ToggleHudLibrary = {this, INPUT_ACTION_TOGGLE_HUD_LIBRARY, "toggle_hud_library", PlatformKey::KEY_F3, "Toggle library panel key. Used with Ctrl."};
+        Key ToggleHudMinimap = {this, INPUT_ACTION_TOGGLE_HUD_MINIMAP, "toggle_hud_minimap", PlatformKey::KEY_F4, "Toggle minimap panel key. Used with Ctrl."};
 
         Key ArcomagePlayCard = { this, INPUT_ACTION_ARCOMAGE_PLAY_CARD, "arcomage_play", PlatformKey::KEY_SPACE, "Play currently selected card." };
         Key ArcomageDiscard = { this, INPUT_ACTION_ARCOMAGE_DISCARD, "arcomage_discard", PlatformKey::KEY_CONTROL, "Discard currently selected card." };

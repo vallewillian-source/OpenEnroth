@@ -22,8 +22,11 @@
 #include "Engine/EngineIocContainer.h"
 #include "Engine/Timer.h"
 
+#include "Application/GameConfig.h"
+
 #include "GUI/GUIWindow.h"
 #include "GUI/GUIMessageQueue.h"
+#include "GUI/Hud/HudVisibility.h"
 
 #include "Io/InputEnums.h"
 #include "Io/KeyboardInputHandler.h"
@@ -451,7 +454,55 @@ void GameWindowHandler::OnToggleWindowMode() {
     render->Reinitialize();
 }
 
+bool GameWindowHandler::handleHudPanelToggleKey(PlatformKey key, PlatformModifiers mods, bool isAutoRepeat) {
+    if (!engine || !engine->config)
+        return false;
+    if (!(mods & MOD_CTRL))
+        return false;
+    if (!engine->config->graphics.FullscreenHud.value())
+        return false;
+    if (key == PlatformKey::KEY_NONE)
+        return false;
+
+    const auto &keybindings = engine->config->keybindings;
+    HudPanel panel;
+    if (key == keybindings.ToggleHudStatus.value()) {
+        panel = HudPanel::HUD_PANEL_STATUS;
+    } else if (key == keybindings.ToggleHudFollowers.value()) {
+        panel = HudPanel::HUD_PANEL_FOLLOWERS;
+    } else if (key == keybindings.ToggleHudLibrary.value()) {
+        panel = HudPanel::HUD_PANEL_LIBRARY;
+    } else if (key == keybindings.ToggleHudMinimap.value()) {
+        panel = HudPanel::HUD_PANEL_MINIMAP;
+    } else {
+        return false;
+    }
+
+    // The combination is consumed from here on, so the plain key never reaches the simple key handlers below.
+    // A held key repeats the event, and repeats are consumed without toggling again.
+    if (!isAutoRepeat) {
+        HudPanelVisibility stored;
+        stored.status = engine->config->graphics.HudShowStatus.value();
+        stored.followers = engine->config->graphics.HudShowFollowers.value();
+        stored.library = engine->config->graphics.HudShowLibrary.value();
+        stored.minimap = engine->config->graphics.HudShowMinimap.value();
+        toggleHudPanel(stored, panel);
+
+        engine->config->graphics.HudShowStatus.setValue(stored.status);
+        engine->config->graphics.HudShowFollowers.setValue(stored.followers);
+        engine->config->graphics.HudShowLibrary.setValue(stored.library);
+        engine->config->graphics.HudShowMinimap.setValue(stored.minimap);
+
+        if (ufs)
+            engine->config->save(ufs->openForWriting("openenroth.ini").get());
+    }
+    return true;
+}
+
 void GameWindowHandler::handleKeyPress(PlatformKey key, PlatformModifiers mods, bool isAutoRepeat) {
+    if (handleHudPanelToggleKey(key, mods, isAutoRepeat))
+        return;
+
     bool hotkeyHandled = OnChar(key, -1);
 
     if (!isAutoRepeat) // Do not use autorepeat for game actions, only for text input.

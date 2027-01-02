@@ -92,6 +92,13 @@ class HudLayout {
     [[nodiscard]] HudPieceRects panel(HudPanel panel) const;
 
     /**
+     * @param panel                     Panel to query.
+     * @return                          Whether the panel is shown in this layout, considering stored visibility,
+     *                                  follower presence and collapse for the open internal screen.
+     */
+    [[nodiscard]] bool isPanelShown(HudPanel panel) const;
+
+    /**
      * @param index                     Party member index, starting at 0 on the left.
      * @return                          Rects of the 184x200 status slot, or empty rects when not shown.
      */
