@@ -110,6 +110,27 @@ Contract:
 - `hud_skin` on reads the listed packages even when `asset_packs`, `static_models` and `campaign_1567` are off. The HUD never asks for the campaign profile.
 - With `hud_skin` off, `ModSystem::hudSkinSource()` is null and `hud` folders are not read.
 
+## MenuSkinSource: main menu images
+
+| Item | Value |
+|---|---|
+| Interface | `src/Engine/ModHooks/MenuSkinSource.h`, `MenuSkinSource::loadPiece()` and `menuPieceTable` |
+| Engine call site | `GUIWindow_MainMenu` in `src/GUI/UI/UIMainMenu.cpp`, through the decoded image cache next to it |
+| Owner | Engine main menu |
+| Implementation | `MenuSkinPackages` in `src/Mods/MenuSkin/MenuSkinPackages.cpp`, created by `ModSystem` |
+| Installed by | `GameStarter::initialize()` in `src/Application/Startup/GameStarter.cpp`, through `Engine::setMenuSkinSource()` before `Engine::Initialize()` |
+| Config | Read from the packages loaded by the enabled `[mods]` package modules, such as `hud_skin`, false by default for every module |
+| Tests | None yet. |
+
+Contract:
+
+- `menuPieceTable` is the fixed contract of the 19 main menu images: the background `menu_fundo.png` at 1920x1080, the foliage `menu_folhagem.png` at 1984x1116, the vignette `menu_vinheta.png` at 1920x1080, the logo `menu_logo_1567.png` at 675x450, three petals `menu_petala_1.png` to `menu_petala_3.png` at 32x32 and the twelve option buttons `menu_botao_<option>_<state>.png` at 450x90 for the four options in normal, selected and pressed states. `menuButtonPiece()` maps an option and state to its piece.
+- `loadPiece(piece)` returns an 8-bit RGBA PNG with straight alpha at the exact contract size, or an empty image.
+- A missing, unreadable, wrong-format or wrong-size image logs one warning per image and returns an empty image. The main menu draws a plain fallback shape for the missing background or buttons and skips the missing layer, and the game keeps running.
+- `MenuSkinPackages` indexes `menu/` folders whenever `ModSystem` loads packages, which happens when any package module is enabled. With every module off, `ModSystem::menuSkinSource()` is null and `menu` folders are not read.
+- The main menu keeps the decoded images for the whole run. The panels layer caches GPU uploads by image address, so their addresses must not change.
+- The main menu draws one pixel of the images per window pixel at 1920x1080, with the background, foliage, vignette and petals in the window and the logo and buttons in the classic logical rectangle converted through `Renderer::MapToPresent()`. Without `fullscreen_hud` it draws the same images through `DrawQuad2D()`.
+
 ## GroundDetailSource: splatted ground and ground decals
 
 | Item | Value |

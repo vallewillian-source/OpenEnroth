@@ -1153,6 +1153,8 @@ RgbaImage OpenGLRenderer::MakeFullScreenshot() {
     glEnable(GL_BLEND);
     if (frameLayout.fullscreenHud) {
         if (!sceneBegun) {
+            if (panelsTexture && _panelsLayerUsed)
+                drawTextureLayer(panelsTexture, sceneSize, Rectf(0.0f, 0.0f, sceneSize.w, sceneSize.h), Recti(Pointi(0, 0), sceneSize));
             Sizei interfaceSize = interfaceLayerSize();
             drawTextureLayer(framebufferTextures[0], interfaceSize, classicInterfaceSource(), frameLayout.presentRect);
         } else {
@@ -3536,6 +3538,8 @@ void OpenGLRenderer::flushAndScale() {
 
         if (frameLayout.fullscreenHud && !_sceneBegunThisFrame) {
             _sceneTargetActive = false;
+            if (panelsTexture && _panelsLayerUsed)
+                drawTextureLayer(panelsTexture, outputPresent, Rectf(0.0f, 0.0f, outputPresent.w, outputPresent.h), Recti(Pointi(0, 0), outputPresent));
             Sizei interfaceSize = interfaceLayerSize();
             drawTextureLayer(framebufferTextures[0], interfaceSize, classicInterfaceSource(), frameLayout.presentRect);
             _sceneBegunThisFrame = false;

@@ -8,6 +8,7 @@ set(ENGINE_MOD_HOOKS_HEADERS
         CampaignRules.h
         GroundDetailSource.h
         HudSkinSource.h
+        MenuSkinSource.h
         StaticModelSource.h)
 
 add_library(engine_mod_hooks STATIC ${ENGINE_MOD_HOOKS_SOURCES} ${ENGINE_MOD_HOOKS_HEADERS})

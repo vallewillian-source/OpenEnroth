@@ -16,6 +16,8 @@ class GroundDetailPackages;
 class GroundDetailSource;
 class HudSkinPackages;
 class HudSkinSource;
+class MenuSkinPackages;
+class MenuSkinSource;
 class ModelPackages;
 class StaticModelSource;
 
@@ -70,6 +72,12 @@ class ModSystem {
     [[nodiscard]] HudSkinSource *hudSkinSource() const;
 
     /**
+     * @return                          Hook that supplies main menu images when packages are loaded, or null when no
+     *                                  package module is enabled.
+     */
+    [[nodiscard]] MenuSkinSource *menuSkinSource() const;
+
+    /**
      * @return                          Campaign profile when `[mods] campaign_1567` is on, or null for MM7 behavior.
      */
     [[nodiscard]] const CampaignRules *campaignRules() const;
@@ -81,5 +89,6 @@ class ModSystem {
     std::unique_ptr<Campaign1567Rules> _campaign1567;
     std::unique_ptr<GroundDetailPackages> _groundDetail;
     std::unique_ptr<HudSkinPackages> _hudSkin;
+    std::unique_ptr<MenuSkinPackages> _menuSkin;
     std::unique_ptr<ModelPackages> _modelPackages;
 };

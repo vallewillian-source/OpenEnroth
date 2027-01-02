@@ -134,6 +134,7 @@ int Game::run() {
             MM_AT_SCOPE_EXIT(application->removeComponent<Fsm>());
             while (!fsm->hasReachedExitState()) {
                 render->ClearTarget();
+                render->ClearHudLayers();
                 render->BeginScene2D();
 
                 fsm->update();

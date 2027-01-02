@@ -38,6 +38,7 @@ class StatusBar;
 class EngineCallObserver;
 class CampaignRules;
 class HudSkinSource;
+class MenuSkinSource;
 class StaticModelSource;
 struct IndoorLocation;
 struct OutdoorLocation;
@@ -158,6 +159,18 @@ class Engine {
     HudSkinSource *hudSkinSource() const { return _hudSkinSource; }
 
     /**
+     * Installs the hook that supplies main menu images. Must be called before the main menu opens.
+     *
+     * @param source                    Hook owned by ModSystem, or null when packages are not loaded.
+     */
+    void setMenuSkinSource(MenuSkinSource *source) { _menuSkinSource = source; }
+
+    /**
+     * @return                          Hook that supplies main menu images, or null when packages are not loaded.
+     */
+    MenuSkinSource *menuSkinSource() const { return _menuSkinSource; }
+
+    /**
      * Installs the hook that supplies static models for drawing and collision. Must be called before the first map
      * loads.
      *
@@ -209,6 +222,7 @@ class Engine {
     std::unique_ptr<ResourceManager> _resourceManager;
     const CampaignRules *_campaignRules = nullptr;
     HudSkinSource *_hudSkinSource = nullptr;
+    MenuSkinSource *_menuSkinSource = nullptr;
     StaticModelSource *_staticModelSource = nullptr;
 };
 

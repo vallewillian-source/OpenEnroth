@@ -482,7 +482,7 @@ void onEscape() {
 void OnButtonClick::Update() {
     if (_playSound)
         pAudioPlayer->playUISound(SOUND_StartMainChoice02);
-    if (_button && (!render->isFullscreenHud() || _button->pParent != pPrimaryWindow.get())) {
+    if (_button && !_button->vTextures.empty() && (!render->isFullscreenHud() || _button->pParent != pPrimaryWindow.get())) {
         render->DrawQuad2D(_button->vTextures[0], frameRect.topLeft());
         _button->drawText(colorTable.White);
     }
