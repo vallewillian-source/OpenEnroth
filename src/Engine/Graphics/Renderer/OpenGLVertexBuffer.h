@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cassert>
+#include <cstddef>
 #include <span>
 #include <utility>
 
@@ -101,7 +102,8 @@ class OpenGLVertexBuffer {
      *
      * @param usage                     `GL_STATIC_DRAW`, `GL_DYNAMIC_DRAW`, etc.
      * @param attrs                     Pointer-to-member for each vertex attribute (in shader location order).
-     *                                  Use `arrayElement` to pass a single `std::array` element.
+     *                                  Use `arrayElement` to pass a single `std::array` element. Pass `nullptr` to
+     *                                  leave a location disabled so the shader reads the default attribute value.
      */
     template<typename... Attrs>
     void reset(GLenum usage, Attrs... attrs) {
@@ -175,6 +177,8 @@ class OpenGLVertexBuffer {
     }
 
  private:
+    void setupAttribute(GLuint location, std::nullptr_t) {}
+
     template<typename MemberType>
     void setupAttribute(GLuint location, MemberType Vertex::*ptr) {
         // Calculate offset using pointer-to-member
