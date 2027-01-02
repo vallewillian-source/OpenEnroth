@@ -52,6 +52,7 @@
 #include "GUI/UI/UIStatusBar.h"
 #include "GUI/UI/UISpellbook.h"
 #include "GUI/Hud/FollowersPanel.h"
+#include "GUI/Hud/HudVisibility.h"
 #include "GUI/Hud/LibraryPanel.h"
 #include "GUI/Hud/StatusPanel.h"
 
@@ -671,12 +672,27 @@ static HudInternalScreen hudInternalScreenForCurrentScreen() {
     }
 }
 
-HudLayout currentHudLayout() {
+HudLayout currentHudLayout(bool forceStatusVisible) {
     HudLayoutInput input;
     input.windowSize = render->GetPresentDimensions();
     input.partyMemberCount = pParty ? pParty->pCharacters.size() : 0;
     input.followerCount = pParty ? hudFollowerCount() : 0;
     input.screen = hudInternalScreenForCurrentScreen();
+
+    HudPanelVisibility stored;
+    if (engine && engine->config) {
+        stored.status = engine->config->graphics.HudShowStatus.value();
+        stored.followers = engine->config->graphics.HudShowFollowers.value();
+        stored.library = engine->config->graphics.HudShowLibrary.value();
+        stored.minimap = engine->config->graphics.HudShowMinimap.value();
+    }
+
+    // A hidden status panel comes back only while a spell asks for a target or an internal screen needs it.
+    // The caller passes forceStatusVisible when it builds the layout at the moment a targeted spell is created,
+    // before the targeted spell window exists.
+    const bool needsStatus = forceStatusVisible || pGUIWindow_CastTargetedSpell != nullptr ||
+        input.screen != HudInternalScreen::HUD_INTERNAL_SCREEN_NONE;
+    input.visible = effectiveHudPanelVisibility(stored, needsStatus);
     return HudLayout(input);
 }
 

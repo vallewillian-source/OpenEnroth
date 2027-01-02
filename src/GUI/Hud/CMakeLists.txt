@@ -5,6 +5,7 @@ set(GUI_HUD_SOURCES
         HudLayout.cpp
         HudPainter.cpp
         HudSkin.cpp
+        HudVisibility.cpp
         LibraryPanel.cpp
         StatusPanel.cpp)
 
@@ -13,6 +14,7 @@ set(GUI_HUD_HEADERS
         HudLayout.h
         HudPainter.h
         HudSkin.h
+        HudVisibility.h
         LibraryPanel.h
         StatusPanel.h)
 

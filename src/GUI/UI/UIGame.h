@@ -8,7 +8,7 @@
 #include "GUI/GUIWindow.h"
 #include "GUI/Hud/HudLayout.h"
 
-HudLayout currentHudLayout();
+HudLayout currentHudLayout(bool forceStatusVisible = false);
 
 /**
  * @return                          Whether the fullscreen follower and library panels are drawn and interactive.

@@ -67,7 +67,9 @@ void TargetedSpellUI::CreateButtonsTargetCharacters() {
             INPUT_ACTION_SELECT_CHAR_1, INPUT_ACTION_SELECT_CHAR_2, INPUT_ACTION_SELECT_CHAR_3,
             INPUT_ACTION_SELECT_CHAR_4, INPUT_ACTION_SELECT_CHAR_5
         }};
-        HudLayout layout = currentHudLayout();
+        // The targeted spell window does not exist yet while its buttons are created, so the status panel is
+        // forced visible here. A hidden status panel must still offer its portraits as targets.
+        HudLayout layout = currentHudLayout(true);
         for (int i = 0; i < pParty->pCharacters.size(); ++i) {
             Recti rect = layout.statusSlot(i).logical;
             if (rect.w <= 1 || rect.h <= 1)

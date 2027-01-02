@@ -155,6 +155,15 @@ HudPieceRects HudLayout::panel(HudPanel panel) const {
     return rects;
 }
 
+bool HudLayout::isPanelShown(HudPanel panel) const {
+    const Recti reference = panelReference(panel, _input.partyMemberCount, _followerPortraitCount);
+    if (reference.isEmpty())
+        return false;
+
+    const HudPieceRects rects = rectFromReference(reference, panel != HUD_PANEL_STATUS);
+    return isPanelShown(panel, rects.art);
+}
+
 HudPieceRects HudLayout::statusSlot(int index) const {
     if (index < 0 || index >= _input.partyMemberCount)
         return {};
