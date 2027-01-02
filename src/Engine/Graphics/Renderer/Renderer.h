@@ -103,6 +103,22 @@ class Renderer {
                                      BillboardFlags flags, Ptr<GraphicsImage> texture = nullptr,
                                      const Rectf &textureRect = Rectf(0.0f, 0.0f, 1.0f, 1.0f)) = 0;
 
+    /**
+     * Adds a billboard to the vegetation pass of a large outdoor map. These billboards are drawn separately from the
+     * common billboards.
+     *
+     * @param sprite                    Sprite that sets the size.
+     * @param palette                   Sprite palette.
+     * @param pos                       World position of the middle of the sprite's lower edge.
+     * @param scale                     World units per pixel of the sprite.
+     * @param flags                     Billboard flags.
+     * @param texture                   Atlas texture to draw instead of `sprite`.
+     * @param textureRect               Region of `texture` to draw, normalized to the range 0 to 1.
+     * @return                          Whether the billboard was added.
+     */
+    virtual bool AddVegetationBillboard(Ptr<GraphicsImage> sprite, int palette, const Vec3f &pos, const Vec2f &scale,
+                                        BillboardFlags flags, Ptr<GraphicsImage> texture, const Rectf &textureRect) = 0;
+
     virtual void DrawProjectile(float srcX, float srcY, float a3, float a4,
                                 float dstX, float dstY, float a7, float a8,
                                 Ptr<GraphicsImage> texture) = 0;
@@ -219,6 +235,12 @@ class Renderer {
     virtual bool Reinitialize(bool firstInit = false) = 0;
     virtual bool ReloadShaders() = 0;
     virtual void DoRenderBillboards_D3D() = 0;
+
+    /**
+     * Draws the vegetation billboards added since the last call in their own pass, nearest first, discarding empty
+     * pixels and writing depth. Common billboards drawn afterwards test against this depth.
+     */
+    virtual void DrawVegetation() = 0;
 
     virtual void flushAndScale() = 0;
     virtual void swapBuffers() = 0;

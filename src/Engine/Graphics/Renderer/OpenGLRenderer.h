@@ -113,6 +113,7 @@ class OpenGLRenderer : public BaseRenderer {
 
  protected:
     virtual void DoRenderBillboards_D3D() override;
+    virtual void DrawVegetation() override;
 
     void DrawIndoorSky(int uFaceID);
     void DrawOutdoorSkyPolygon(int numVertices, Ptr<GraphicsImage> texture, int dimmingLevel);
@@ -206,6 +207,7 @@ class OpenGLRenderer : public BaseRenderer {
     OpenGLShader lineshader;
     OpenGLShader twodshader;
     OpenGLShader billbshader;
+    OpenGLShader vegetationshader;
     OpenGLShader decalshader;
     OpenGLShader forcepershader;
 

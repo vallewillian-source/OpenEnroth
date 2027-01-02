@@ -62,6 +62,8 @@ set(RESOURCE_SOURCES
         shaders/gltextshader.vert
         shaders/gltwodshader.frag
         shaders/gltwodshader.vert
+        shaders/glvegetationshader.frag
+        shaders/glvegetationshader.vert
         shaders/lighting.glsl
         shaders/precision.glsl)
 
