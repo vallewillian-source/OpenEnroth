@@ -46,6 +46,8 @@ set(RESOURCE_SOURCES
         shaders/glbillbshader.vert
         shaders/glbspshader.frag
         shaders/glbspshader.vert
+        shaders/glcanopy.frag
+        shaders/glcanopy.vert
         shaders/gldecalshader.frag
         shaders/gldecalshader.vert
         shaders/glforcepershader.frag

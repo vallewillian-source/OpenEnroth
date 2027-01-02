@@ -14,7 +14,7 @@ class ImageLoader;
 
 class GraphicsImage {
  public:
-    static std::unique_ptr<GraphicsImage> Create(RgbaImage image);
+    static std::unique_ptr<GraphicsImage> Create(RgbaImage image, bool mipmapped = false);
     static std::unique_ptr<GraphicsImage> Create(int width, int height);
     static std::unique_ptr<GraphicsImage> Create(Sizei size);
     static std::unique_ptr<GraphicsImage> Create(std::unique_ptr<ImageLoader> loader);
@@ -41,4 +41,5 @@ class GraphicsImage {
     std::optional<Sizei> _size; // From the loader's loadSize() or from the loaded image, whichever comes first.
     std::optional<RgbaImage> _rgba; // Empty image if the loader failed.
     TextureRenderId _renderId;
+    bool _mipmapped = false;
 };

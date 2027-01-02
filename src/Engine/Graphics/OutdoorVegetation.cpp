@@ -24,6 +24,8 @@
 #include "Engine/Resources/EngineFileSystem.h"
 #include "Engine/Tables/DecorationTable.h"
 
+#include "Library/Image/Image.h"
+#include "Library/Image/Png.h"
 #include "Library/Logger/Logger.h"
 
 #include "Utility/Memory/Blob.h"
@@ -36,11 +38,16 @@ static constexpr size_t plantRecordSize = 12;
 static constexpr uint8_t plantFlagMirrored = 0x1;
 static constexpr double regionSize = 16 * 512.0; // 16 x 16 terrain cells.
 static constexpr float baseSink = 16.0f; // Sinks the base so plants do not float on slopes.
-static constexpr float fadeFraction = 0.15f;
-static constexpr int maxVegetationBillboards = 3500;
+static constexpr int maxVegetationBillboards = 4600;
 static constexpr int atlasMinWidth = 1024;
 static constexpr int atlasPadding = 4;
 static constexpr int atlasMaxSize = 4096;
+
+static constexpr std::string_view canopyMarker = "OE1567-COP-1";
+static constexpr size_t canopyHeaderSize = 36;
+static constexpr uint64_t canopyMaxGridPoints = 4'000'000;
+static constexpr int canopyMaxTextureSize = 8192;
+static constexpr int canopyBlockQuads = 8; // 8 grid steps, about 32 terrain cells.
 
 template <class T>
 static T readAt(const Blob &blob, size_t offset) {
@@ -98,7 +105,8 @@ void OutdoorVegetation::load(std::string_view mapFilename, const OutdoorTerrain 
         return;
     }
 
-    loadData(blob, terrain, vegFilename);
+    if (loadData(blob, terrain, vegFilename))
+        loadCanopy(terrain, stem);
 }
 
 void OutdoorVegetation::clear() {
@@ -106,12 +114,21 @@ void OutdoorVegetation::clear() {
     _regions.clear();
     _regionOrder.clear();
     _atlas.reset();
+    _canopyTexture.reset();
+    _canopyVertices.clear();
+    _canopyBlocks.clear();
+    _canopyRevision++;
     _limitReported = false;
 }
 
 void OutdoorVegetation::releaseAtlasRenderId() {
     if (_atlas)
         _atlas->releaseRenderId();
+}
+
+void OutdoorVegetation::releaseCanopyRenderId() {
+    if (_canopyTexture)
+        _canopyTexture->releaseRenderId();
 }
 
 bool OutdoorVegetation::loadData(const Blob &blob, const OutdoorTerrain &terrain, std::string_view filename) {
@@ -330,6 +347,190 @@ bool OutdoorVegetation::buildAtlas(std::string_view filename) {
     }
 
     return true;
+}
+
+void OutdoorVegetation::loadCanopy(const OutdoorTerrain &terrain, std::string_view stem) {
+    std::string copFilename = fmt::format("data/{}.cop", stem);
+    std::string pngFilename = fmt::format("data/{}-cop.png", stem);
+
+    auto fail = [&](std::string_view reason) {
+        MM_WARNING("Ignoring canopy '{}': {}", copFilename, reason);
+    };
+
+    if (!dfs->exists(copFilename)) {
+        fail("file is missing");
+        return;
+    }
+
+    Blob copBlob;
+    try {
+        copBlob = dfs->read(copFilename);
+    } catch (const std::exception &e) {
+        fail(fmt::format("failed to read it ({})", e.what()));
+        return;
+    }
+
+    if (copBlob.size() < canopyHeaderSize) {
+        fail("file is shorter than the header");
+        return;
+    }
+
+    const char *copData = static_cast<const char *>(copBlob.data());
+    std::array<char, markerSize> expectedMarker{};
+    std::memcpy(expectedMarker.data(), canopyMarker.data(), canopyMarker.size());
+    if (std::memcmp(copData, expectedMarker.data(), markerSize) != 0) {
+        fail("bad marker");
+        return;
+    }
+
+    uint32_t cols = readAt<uint32_t>(copBlob, 16);
+    uint32_t rows = readAt<uint32_t>(copBlob, 20);
+    float step = readAt<float>(copBlob, 24);
+    float originX = readAt<float>(copBlob, 28);
+    float originY = readAt<float>(copBlob, 32);
+    uint64_t pointCount = static_cast<uint64_t>(cols) * rows;
+    if (cols < 2 || rows < 2 || pointCount > canopyMaxGridPoints) {
+        fail(fmt::format("invalid grid size {} x {}", cols, rows));
+        return;
+    }
+    if (!std::isfinite(step) || step <= 0.0f || !std::isfinite(originX) || !std::isfinite(originY)) {
+        fail("invalid grid geometry");
+        return;
+    }
+    uint64_t expectedSize = canopyHeaderSize + pointCount * sizeof(uint16_t);
+    if (expectedSize != copBlob.size()) {
+        fail(fmt::format("expected {} bytes, got {}", expectedSize, copBlob.size()));
+        return;
+    }
+
+    RgbaImage image;
+    try {
+        Blob pngBlob = dfs->read(pngFilename);
+        image = png::decode(pngBlob);
+    } catch (const std::exception &e) {
+        MM_WARNING("Ignoring canopy '{}': failed to read texture '{}' ({})", copFilename, pngFilename, e.what());
+        return;
+    }
+    if (image.width() < 1 || image.height() < 1 || image.width() > canopyMaxTextureSize ||
+        image.height() > canopyMaxTextureSize) {
+        fail(fmt::format("texture '{}' has unsupported size {} x {}", pngFilename, image.width(), image.height()));
+        return;
+    }
+
+    std::vector<uint16_t> heights(pointCount);
+    std::memcpy(heights.data(), copData + canopyHeaderSize, pointCount * sizeof(uint16_t));
+
+    std::vector<float> gridZ(pointCount);
+    for (uint32_t row = 0; row < rows; row++) {
+        float y = originY + static_cast<float>(row) * step;
+        for (uint32_t col = 0; col < cols; col++) {
+            float x = originX + static_cast<float>(col) * step;
+            size_t index = static_cast<size_t>(row) * cols + col;
+            gridZ[index] = terrain.heightByPos(Vec3f(x, y, 0.0f)) + static_cast<float>(heights[index]);
+        }
+    }
+
+    std::vector<CanopyVertex> gridVertices(pointCount);
+    for (uint32_t row = 0; row < rows; row++) {
+        uint32_t rowBefore = row > 0 ? row - 1 : row;
+        uint32_t rowAfter = row + 1 < rows ? row + 1 : row;
+        for (uint32_t col = 0; col < cols; col++) {
+            uint32_t colBefore = col > 0 ? col - 1 : col;
+            uint32_t colAfter = col + 1 < cols ? col + 1 : col;
+            size_t index = static_cast<size_t>(row) * cols + col;
+            float dzdx = (gridZ[static_cast<size_t>(row) * cols + colAfter] -
+                          gridZ[static_cast<size_t>(row) * cols + colBefore]) /
+                         (static_cast<float>(colAfter - colBefore) * step);
+            float dzdy = (gridZ[static_cast<size_t>(rowAfter) * cols + col] -
+                          gridZ[static_cast<size_t>(rowBefore) * cols + col]) /
+                         (static_cast<float>(rowAfter - rowBefore) * step);
+            float length = std::sqrt(dzdx * dzdx + dzdy * dzdy + 1.0f);
+
+            CanopyVertex &vertex = gridVertices[index];
+            vertex.pos = Vec3f(originX + static_cast<float>(col) * step,
+                               originY + static_cast<float>(row) * step, gridZ[index]);
+            vertex.texuv = Vec2f(static_cast<float>(col) / static_cast<float>(cols - 1),
+                                 1.0f - static_cast<float>(row) / static_cast<float>(rows - 1));
+            vertex.normal = Vec3f(-dzdx / length, -dzdy / length, 1.0f / length);
+        }
+    }
+
+    std::vector<CanopyVertex> vertices;
+    vertices.reserve(static_cast<size_t>(cols - 1) * (rows - 1) * 6);
+    std::vector<CanopyBlock> blocks;
+    for (uint32_t row0 = 0; row0 + 1 < rows; row0 += canopyBlockQuads) {
+        uint32_t row1 = std::min<uint32_t>(row0 + canopyBlockQuads, rows - 1);
+        for (uint32_t col0 = 0; col0 + 1 < cols; col0 += canopyBlockQuads) {
+            uint32_t col1 = std::min<uint32_t>(col0 + canopyBlockQuads, cols - 1);
+            bool anyCanopy = false;
+            for (uint32_t row = row0; row <= row1 && !anyCanopy; row++) {
+                for (uint32_t col = col0; col <= col1; col++) {
+                    if (heights[static_cast<size_t>(row) * cols + col] != 0) {
+                        anyCanopy = true;
+                        break;
+                    }
+                }
+            }
+            if (!anyCanopy)
+                continue;
+
+            CanopyBlock block;
+            block.firstVertex = vertices.size();
+            for (uint32_t row = row0; row < row1; row++) {
+                for (uint32_t col = col0; col < col1; col++) {
+                    const CanopyVertex &v00 = gridVertices[static_cast<size_t>(row) * cols + col];
+                    const CanopyVertex &v10 = gridVertices[static_cast<size_t>(row) * cols + col + 1];
+                    const CanopyVertex &v01 = gridVertices[static_cast<size_t>(row + 1) * cols + col];
+                    const CanopyVertex &v11 = gridVertices[static_cast<size_t>(row + 1) * cols + col + 1];
+                    vertices.push_back(v00);
+                    vertices.push_back(v10);
+                    vertices.push_back(v11);
+                    vertices.push_back(v00);
+                    vertices.push_back(v11);
+                    vertices.push_back(v01);
+                }
+            }
+            block.vertexCount = vertices.size() - block.firstVertex;
+
+            Vec3f minPos = vertices[block.firstVertex].pos;
+            Vec3f maxPos = minPos;
+            for (size_t i = block.firstVertex; i < vertices.size(); i++) {
+                minPos.x = std::min(minPos.x, vertices[i].pos.x);
+                minPos.y = std::min(minPos.y, vertices[i].pos.y);
+                minPos.z = std::min(minPos.z, vertices[i].pos.z);
+                maxPos.x = std::max(maxPos.x, vertices[i].pos.x);
+                maxPos.y = std::max(maxPos.y, vertices[i].pos.y);
+                maxPos.z = std::max(maxPos.z, vertices[i].pos.z);
+            }
+            block.center = Vec3f((minPos.x + maxPos.x) * 0.5f, (minPos.y + maxPos.y) * 0.5f,
+                                 (minPos.z + maxPos.z) * 0.5f);
+            float radiusSquared = 0.0f;
+            float horizontalRadiusSquared = 0.0f;
+            for (size_t i = block.firstVertex; i < vertices.size(); i++) {
+                float dx = vertices[i].pos.x - block.center.x;
+                float dy = vertices[i].pos.y - block.center.y;
+                float dz = vertices[i].pos.z - block.center.z;
+                radiusSquared = std::max(radiusSquared, dx * dx + dy * dy + dz * dz);
+                horizontalRadiusSquared = std::max(horizontalRadiusSquared, dx * dx + dy * dy);
+            }
+            block.radius = std::sqrt(radiusSquared);
+            block.horizontalRadius = std::sqrt(horizontalRadiusSquared);
+            blocks.push_back(block);
+        }
+    }
+
+    std::unique_ptr<GraphicsImage> texture;
+    try {
+        texture = GraphicsImage::Create(std::move(image), true);
+    } catch (const std::exception &e) {
+        MM_WARNING("Ignoring canopy '{}': failed to create texture '{}' ({})", copFilename, pngFilename, e.what());
+        return;
+    }
+
+    _canopyTexture = std::move(texture);
+    _canopyVertices = std::move(vertices);
+    _canopyBlocks = std::move(blocks);
+    _canopyRevision++;
 }
 
 void OutdoorVegetation::draw() {

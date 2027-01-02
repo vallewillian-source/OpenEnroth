@@ -171,6 +171,8 @@ void OutdoorLocation::ExecDraw() {
     render->DrawOutdoorTerrain();
     render->DrawOutdoorBuildings();
     render->DrawStaticModels();
+    if (pTerrain.isLargeMap())
+        render->DrawOutdoorCanopy();
 
     // TODO(pskelton): consider order of drawing / lighting
     pMobileLightsStack->uNumLightsActive = 0;

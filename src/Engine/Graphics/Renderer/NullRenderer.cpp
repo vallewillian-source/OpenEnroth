@@ -36,7 +36,7 @@ void NullRenderer::DrawProjectile(float srcX, float srcY, float a3, float a4,
                                   float dstX, float dstY, float a7, float a8,
                                   Ptr<GraphicsImage> texture) {}
 
-TextureRenderId NullRenderer::CreateTexture(RgbaImageView image) {
+TextureRenderId NullRenderer::CreateTexture(RgbaImageView image, bool mipmapped) {
     return TextureRenderId(1);
 }
 
@@ -69,6 +69,7 @@ void NullRenderer::DrawStaticModels() {}
 
 void NullRenderer::DrawOutdoorSky() {}
 void NullRenderer::DrawOutdoorTerrain() {}
+void NullRenderer::DrawOutdoorCanopy() {}
 
 RgbaImage NullRenderer::MakeViewportScreenshot(const int width, const int height) {
     return RgbaImage::solid(Color(), width, height);

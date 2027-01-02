@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <map>
@@ -10,6 +11,7 @@
 #include <glm/glm.hpp>
 
 #include "Engine/Graphics/FrameLimiter.h"
+#include "Engine/Graphics/OutdoorVegetation.h"
 #include "BaseRenderer.h"
 
 #include "OpenGLStaticModels.h"
@@ -58,7 +60,7 @@ class OpenGLRenderer : public BaseRenderer {
                                 float dstX, float dstY, float a7, float a8,
                                 Ptr<GraphicsImage> texture) override;
 
-    virtual TextureRenderId CreateTexture(RgbaImageView image) override;
+    virtual TextureRenderId CreateTexture(RgbaImageView image, bool mipmapped) override;
     virtual void DeleteTexture(TextureRenderId id) override;
 
     virtual void BeginScene2D() override;
@@ -84,6 +86,7 @@ class OpenGLRenderer : public BaseRenderer {
 
     virtual void DrawOutdoorSky() override;
     virtual void DrawOutdoorTerrain() override;
+    virtual void DrawOutdoorCanopy() override;
 
     virtual RgbaImage MakeViewportScreenshot(const int width, const int height) override;
     virtual RgbaImage MakeFullScreenshot() override;
@@ -201,6 +204,7 @@ class OpenGLRenderer : public BaseRenderer {
     std::map<const RgbaImage *, GLuint> _panelTextures;
 
     OpenGLShader terrainshader;
+    OpenGLShader canopyshader;
     OpenGLShader outbuildshader;
     OpenGLShader bspshader;
     OpenGLShader textshader;
@@ -217,6 +221,10 @@ class OpenGLRenderer : public BaseRenderer {
     // terrain shader
     OpenGLVertexBuffer<ShaderVertex> _terrainBuffer;
     std::vector<ShaderVertex> _terrainVertices;
+
+    // canopy shell shader
+    OpenGLVertexBuffer<OutdoorVegetation::CanopyVertex> _canopyBuffer;
+    uint64_t _canopyRevision = 0;
     // all terrain textures are square
     GLuint terraintextures[8]{};
     unsigned int numterraintexloaded[8]{};

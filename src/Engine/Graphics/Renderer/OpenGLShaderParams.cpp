@@ -99,6 +99,18 @@ void TerrainUniforms::submit(const OpenGLShader &shader) const {
     submitPointLights(shader, pointLights, numPointLights);
 }
 
+void CanopyUniforms::submit(const OpenGLShader &shader) const {
+    glUniformMatrix4fv(shader.uniformLocation("projection"), 1, GL_FALSE, &projection[0][0]);
+    glUniformMatrix4fv(shader.uniformLocation("view"), 1, GL_FALSE, &view[0][0]);
+    glUniform3f(shader.uniformLocation("CameraPos"), cameraPos.x, cameraPos.y, cameraPos.z);
+    glUniform1f(shader.uniformLocation("gamma"), gamma);
+    glUniform1f(shader.uniformLocation("fadeStart"), fadeStart);
+    glUniform1f(shader.uniformLocation("fadeEnd"), fadeEnd);
+    glUniform1i(shader.uniformLocation("canopyTexture"), texture0);
+    fog.submit(shader);
+    submitSunLight(shader, sun);
+}
+
 void OutBuildUniforms::submit(const OpenGLShader &shader) const {
     glUniformMatrix4fv(shader.uniformLocation("projection"), 1, GL_FALSE, &projection[0][0]);
     glUniformMatrix4fv(shader.uniformLocation("view"), 1, GL_FALSE, &view[0][0]);

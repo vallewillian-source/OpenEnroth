@@ -123,7 +123,7 @@ class Renderer {
                                 float dstX, float dstY, float a7, float a8,
                                 Ptr<GraphicsImage> texture) = 0;
 
-    virtual TextureRenderId CreateTexture(RgbaImageView image) = 0;
+    virtual TextureRenderId CreateTexture(RgbaImageView image, bool mipmapped = false) = 0;
     virtual void DeleteTexture(TextureRenderId id) = 0;
 
     virtual void BeginScene2D() = 0;
@@ -163,6 +163,8 @@ class Renderer {
     virtual void DrawOutdoorSky() = 0;
 
     virtual void DrawOutdoorTerrain() = 0;
+
+    virtual void DrawOutdoorCanopy() = 0;
 
     /**
      * Takes a screenshot of the game viewport, w/o the UI elements.
@@ -252,7 +254,7 @@ class Renderer {
 
     std::shared_ptr<GameConfig> config = nullptr;
 
-    static constexpr int MAX_BILLBOARDS_D3D = 5000;
+    static constexpr int MAX_BILLBOARDS_D3D = 6100;
     RenderBillboardD3D pBillboardRenderListD3D[MAX_BILLBOARDS_D3D];
     std::array<RenderBillboardD3D*, MAX_BILLBOARDS_D3D> pSortedBillboardRenderListD3D;
     unsigned int numBillboardsD3D = 0; // TODO(captainurist): this is not properly cleared if BeginScene3D is not called,
