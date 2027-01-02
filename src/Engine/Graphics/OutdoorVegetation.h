@@ -111,10 +111,17 @@ class OutdoorVegetation {
         bool mirrored = false;
     };
 
+    struct SubRegion {
+        Vec3f center;
+        float radius = 0.0f;
+        int plantCount = 0;
+    };
+
     struct Region {
         Vec3f center;
         float radius = 0.0f;
         std::vector<Plant> plants;
+        std::vector<SubRegion> subRegions;
     };
 
     /**
@@ -144,9 +151,23 @@ class OutdoorVegetation {
     void loadCanopy(const OutdoorTerrain &terrain, std::string_view stem);
 
     /**
+     * Splits every region into bounds of 4 x 4 terrain cells used to count visible plants.
+     */
+    void buildSubRegions();
+
+    /**
      * Uploads the plants of every region into the renderer. Requires the atlas to be built.
      */
     void buildRegionBuffers();
+
+    /**
+     * Computes the bounding sphere of the given plants.
+     *
+     * @param plants                    Plants to bound.
+     * @param[out] center               Center of the bounding sphere.
+     * @param[out] radius               Radius of the bounding sphere.
+     */
+    void computeBounds(const std::vector<Plant> &plants, Vec3f *center, float *radius) const;
 
     std::vector<Species> _species;
     std::vector<Region> _regions;
