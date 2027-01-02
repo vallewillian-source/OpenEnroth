@@ -28,6 +28,7 @@
 #include "GUI/GUIMessageQueue.h"
 #include "GUI/Hud/HudVisibility.h"
 
+#include "Io/GamepadInputRouter.h"
 #include "Io/InputEnums.h"
 #include "Io/KeyboardInputHandler.h"
 #include "Io/Mouse.h"
@@ -627,6 +628,11 @@ bool GameWindowHandler::closeEvent(const PlatformWindowEvent *event) {
 }
 
 bool GameWindowHandler::gamepadConnectionEvent(const PlatformGamepadEvent *event) {
+    if (modernControllerNavigationEnabled() && gamepadInputRouter) {
+        gamepadInputRouter->onGamepadConnection(event);
+        return false;
+    }
+
     MM_INFO("Gamepad {}, model='{}', serial='{}'",
             event->type == EVENT_GAMEPAD_CONNECTED ? "connected" : "disconnected",
             event->gamepad->model(), event->gamepad->serial());
@@ -634,20 +640,31 @@ bool GameWindowHandler::gamepadConnectionEvent(const PlatformGamepadEvent *event
 }
 
 bool GameWindowHandler::gamepadKeyPressEvent(const PlatformGamepadKeyEvent *event) {
-    if (!modernControllerNavigationEnabled())
-        handleKeyPress(event->key, 0, false);
+    if (modernControllerNavigationEnabled()) {
+        if (gamepadInputRouter)
+            gamepadInputRouter->onGamepadKeyPress(event);
+        return false;
+    }
+    handleKeyPress(event->key, 0, false);
     return false;
 }
 
 bool GameWindowHandler::gamepadKeyReleaseEvent(const PlatformGamepadKeyEvent *event) {
-    if (!modernControllerNavigationEnabled())
-        handleKeyRelease(event->key);
+    if (modernControllerNavigationEnabled()) {
+        if (gamepadInputRouter)
+            gamepadInputRouter->onGamepadKeyRelease(event);
+        return false;
+    }
+    handleKeyRelease(event->key);
     return false;
 }
 
 bool GameWindowHandler::gamepadAxisEvent(const PlatformGamepadAxisEvent *event) {
-    if (modernControllerNavigationEnabled())
+    if (modernControllerNavigationEnabled()) {
+        if (gamepadInputRouter)
+            gamepadInputRouter->onGamepadAxis(event);
         return false;
+    }
 
     // Mouse-look consumes the right stick as continuous camera input. Don't also interpret it as discrete game actions.
     if (mouse && mouse->_mouseLook == Io::Mouse::MouseLookState::Enabled &&

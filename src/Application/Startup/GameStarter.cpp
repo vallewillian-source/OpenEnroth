@@ -32,6 +32,7 @@
 
 #include "Io/KeyboardController.h"
 #include "Io/GamepadController.h"
+#include "Io/GamepadInputRouter.h"
 
 #include "Library/Environment/Interface/Environment.h"
 #include "Library/Platform/Application/PlatformApplication.h"
@@ -95,6 +96,13 @@ void GameStarter::initialize() {
 #endif
         MM_INFO("Could not read configuration file '{}'! Loaded default configuration instead!", ufs->displayPath(configName));
     }
+
+    // Carry persisted old look speed defaults forward to the faster tuning.
+    if (_config->controller.LookYawSpeed.value() == 500.0f)
+        _config->controller.LookYawSpeed.setValue(650.0f);
+    if (_config->controller.LookPitchSpeed.value() == 300.0f)
+        _config->controller.LookPitchSpeed.setValue(390.0f);
+
     MM_INFO("Built in resource override is {}.", _config->debug.OverrideBuiltInResources.value() ? "enabled" : "disabled");
 
     // Patch config.
@@ -188,6 +196,7 @@ void GameStarter::initialize() {
 
     // Init io.
     ::keyboardActionMapping = std::make_shared<Io::KeyboardActionMapping>(_config);;
+    ::gamepadInputRouter = std::make_shared<GamepadInputRouter>(_config);
     ::keyboardInputHandler = std::make_shared<Io::KeyboardInputHandler>(
         _application->component<KeyboardController>(),
         _application->component<GamepadController>(),

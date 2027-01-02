@@ -439,10 +439,10 @@ class GameConfig : public Config {
         Float LookDeadzone = {this, "look_deadzone", 0.25f, &ValidateDeadzone,
             "Radial deadzone for the right look stick."};
 
-        Float LookYawSpeed = {this, "look_yaw_speed", 500.0f, &ValidateNonNegative,
+        Float LookYawSpeed = {this, "look_yaw_speed", 650.0f, &ValidateNonNegative,
             "Look yaw speed in polar units per second at full stick deflection."};
 
-        Float LookPitchSpeed = {this, "look_pitch_speed", 300.0f, &ValidateNonNegative,
+        Float LookPitchSpeed = {this, "look_pitch_speed", 390.0f, &ValidateNonNegative,
             "Look pitch speed in polar units per second at full stick deflection."};
 
         Float LookCurve = {this, "look_curve", 1.0f, &ValidateLookCurve,
@@ -465,6 +465,36 @@ class GameConfig : public Config {
 
         Int MenuRepeatIntervalMs = {this, "menu_repeat_interval_ms", 90, &ValidateNonNegativeInt,
             "Interval between focus navigation repeats, in milliseconds."};
+
+        Float WalkSpeedMultiplier = {this, "walk_speed_multiplier", 1.5f, &ValidateSpeedMultiplier,
+            "Party walk speed multiplier applied to the shared movement speed."};
+
+        Float SprintSpeedMultiplier = {this, "sprint_speed_multiplier", 2.0f, &ValidateSpeedMultiplier,
+            "Additional movement speed multiplier while sprinting on the controller."};
+
+        Float JumpHeightMultiplier = {this, "jump_height_multiplier", 2.0f, &ValidateJumpHeightMultiplier,
+            "Jump height multiplier, applied as the square root of the vertical impulse."};
+
+        Float StaminaBaseSeconds = {this, "stamina_base_seconds", 4.0f, &ValidateNonNegative,
+            "Stamina at zero average party Endurance, in seconds of sprint."};
+
+        Float StaminaPerEndurance = {this, "stamina_per_endurance", 0.2f, &ValidateNonNegative,
+            "Stamina gained per point of average party Endurance, in seconds of sprint."};
+
+        Float StaminaDrainPerSecond = {this, "stamina_drain_per_second", 1.0f, &ValidatePositive,
+            "Stamina drained per second while sprinting."};
+
+        Float StaminaRecoveryIdle = {this, "stamina_recovery_idle", 1.25f, &ValidateNonNegative,
+            "Stamina recovered per second while standing still."};
+
+        Float StaminaRecoveryWalk = {this, "stamina_recovery_walk", 0.5f, &ValidateNonNegative,
+            "Stamina recovered per second while walking."};
+
+        Float StaminaRecoveryDelaySeconds = {this, "stamina_recovery_delay_seconds", 0.75f, &ValidateNonNegative,
+            "Delay after sprinting before stamina recovery starts."};
+
+        Float StaminaResumeFraction = {this, "stamina_resume_fraction", 0.2f, &ValidateFraction,
+            "Fraction of maximum stamina required to sprint again after exhaustion."};
 
      private:
         static float ValidateDeadzone(float deadzone) {
@@ -490,6 +520,30 @@ class GameConfig : public Config {
         }
         static int ValidateNonNegativeInt(int value) {
             return std::max(value, 0);
+        }
+        static float ValidateSpeedMultiplier(float value) {
+            if (!std::isfinite(value))
+                return 1.0f;
+
+            return std::clamp(value, 0.25f, 5.0f);
+        }
+        static float ValidatePositive(float value) {
+            if (!std::isfinite(value))
+                return 1.0f;
+
+            return std::max(value, 0.01f);
+        }
+        static float ValidateFraction(float value) {
+            if (!std::isfinite(value))
+                return 0.0f;
+
+            return std::clamp(value, 0.0f, 1.0f);
+        }
+        static float ValidateJumpHeightMultiplier(float value) {
+            if (!std::isfinite(value))
+                return 1.0f;
+
+            return std::clamp(value, 0.25f, 10.0f);
         }
     };
 

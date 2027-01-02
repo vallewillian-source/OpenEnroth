@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "Engine/Engine.h"
+#include "Engine/PartyStamina.h"
 #include "Engine/Resources/EngineFileSystem.h"
 #include "Engine/Components/Control/EngineController.h"
 #include "Engine/Components/Deterministic/EngineDeterministicComponent.h"
@@ -15,6 +16,7 @@
 #include "Io/KeyboardController.h"
 #include "Io/GamepadController.h"
 #include "Io/KeyboardInputHandler.h"
+
 
 #include "Core/Trace/PaintEvent.h"
 #include "Core/Trace/EventTrace.h"
@@ -66,6 +68,7 @@ void EngineTracePlayer::playTrace(EngineController *game, const EngineTraceRecor
     component<GamepadController>()->reset(); // Reset all pressed buttons.
     if (keyboardInputHandler)
         keyboardInputHandler->resetAnalogInput();
+    partyStamina.reset();
 
     if (postLoadCallback)
         postLoadCallback();

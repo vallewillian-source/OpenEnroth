@@ -14,6 +14,7 @@ set(ENGINE_SOURCES
         Party.cpp
         PartyEnums.cpp
         PartyPlacement.cpp
+        PartyStamina.cpp
         PriceCalculator.cpp
         SaveLoad.cpp
         SpellFxRenderer.cpp
@@ -45,6 +46,7 @@ set(ENGINE_HEADERS
         Party.h
         PartyEnums.h
         PartyPlacement.h
+        PartyStamina.h
         Pid.h
         PriceCalculator.h
         SaveLoad.h

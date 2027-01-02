@@ -14,6 +14,7 @@ class GamepadController: public PlatformEventFilter, public ProxyEventLoop {
     GamepadController();
 
     [[nodiscard]] bool isKeyPressedThisFrame(PlatformKey key) const;
+    [[nodiscard]] bool isKeyReleasedThisFrame(PlatformKey key) const;
     [[nodiscard]] bool isKeyDownThisFrame(PlatformKey key) const;
     [[nodiscard]] float leftStickX() const { return _leftStickX; }
     [[nodiscard]] float leftStickY() const { return _leftStickY; }
@@ -44,6 +45,9 @@ class GamepadController: public PlatformEventFilter, public ProxyEventLoop {
 
     /** Whether the gamepad key was pressed this frame. */
     IndexedArray<bool, PlatformKey::KEY_FIRST, PlatformKey::KEY_LAST> _isKeyPressedThisFrame = {{}};
+
+    /** Whether the gamepad key was released this frame. */
+    IndexedArray<bool, PlatformKey::KEY_FIRST, PlatformKey::KEY_LAST> _isKeyReleasedThisFrame = {{}};
 
     /** Raw stick values in [-1, 1]. Vertical axes grow downwards. */
     float _leftStickX = 0.0f;

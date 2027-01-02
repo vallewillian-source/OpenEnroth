@@ -11,3 +11,11 @@ std::string ProxyGamepad::model() const {
 std::string ProxyGamepad::serial() const {
     return nonNullBase()->serial();
 }
+
+PlatformGamepadType ProxyGamepad::type() const {
+    return nonNullBase()->type();
+}
+
+PlatformGamepadButtonLabel ProxyGamepad::buttonLabel(PlatformKey button) const {
+    return nonNullBase()->buttonLabel(button);
+}

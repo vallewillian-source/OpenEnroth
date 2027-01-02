@@ -38,6 +38,7 @@
 #include "Engine/Objects/SpriteObject.h"
 #include "Engine/Objects/NPC.h"
 #include "Engine/Party.h"
+#include "Engine/PartyStamina.h"
 #include "Engine/Spells/Spells.h"
 #include "Engine/Tables/IconFrameTable.h"
 #include "Engine/Tables/PortraitFrameTable.h"
@@ -56,6 +57,7 @@
 #include "GUI/UI/UISpellbook.h"
 #include "GUI/Hud/EffectsStripPanel.h"
 #include "GUI/Hud/FollowersPanel.h"
+#include "GUI/Hud/HudSkin.h"
 #include "GUI/Hud/HudVisibility.h"
 #include "GUI/Hud/LibraryPanel.h"
 #include "GUI/Hud/MinimapPanel.h"
@@ -1150,9 +1152,71 @@ void GameUI_DrawMinimapPanel() {
     render->EndPanelLayer();
 }
 
+static bool staminaBarVisible() {
+    if (!pParty || partyStamina.maximum() <= 0.0f)
+        return false;
+    return partyStamina.fraction() < 0.999f;
+}
+
+static Color staminaBarColor(float fraction, bool exhausted) {
+    if (exhausted || fraction <= 0.0f)
+        return hudPalette.Red;
+    if (fraction < 0.35f)
+        return hudPalette.Yellow;
+    return hudPalette.Sprout;
+}
+
+static void drawStaminaBarFullscreen() {
+    if (pMovie_Track || !staminaBarVisible())
+        return;
+
+    HudLayout layout = currentHudLayout();
+    if (layout.scale() <= 0.0f || layout.input().windowSize.w <= 0 || layout.input().windowSize.h <= 0)
+        return;
+
+    const Sizei windowSize = layout.input().windowSize;
+    const float scale = layout.scale();
+    const int barWidth = std::max(120, static_cast<int>(std::lround(300.0f * scale)));
+    const int barHeight = std::max(4, static_cast<int>(std::lround(8.0f * scale)));
+    const int border = std::max(1, static_cast<int>(std::lround(2.0f * scale)));
+    const int margin = std::max(4, static_cast<int>(std::lround(4.0f * scale)));
+    const int x = (windowSize.w - barWidth) / 2;
+    const int y = std::max(border, windowSize.h - margin - border - barHeight);
+    const float fraction = partyStamina.fraction();
+
+    render->BeginPanelLayer();
+    HudPanelDrawTarget target;
+    target.fillRect(Recti(x - border, y - border, barWidth + 2 * border, barHeight + 2 * border), hudPalette.Glass);
+    target.fillRect(Recti(x - border, y - border, barWidth + 2 * border, border), hudPalette.Sage);
+    target.fillRect(Recti(x - border, y + barHeight, barWidth + 2 * border, border), hudPalette.Sage);
+    target.fillRect(Recti(x - border, y, border, barHeight), hudPalette.Sage);
+    target.fillRect(Recti(x + barWidth, y, border, barHeight), hudPalette.Sage);
+    const int fillWidth = static_cast<int>(std::lround(barWidth * std::clamp(fraction, 0.0f, 1.0f)));
+    if (fillWidth > 0)
+        target.fillRect(Recti(x, y, fillWidth, barHeight), staminaBarColor(fraction, partyStamina.isExhausted()));
+    render->EndPanelLayer();
+}
+
+static void drawStaminaBarWindowed() {
+    if (!render || pMovie_Track || !staminaBarVisible())
+        return;
+
+    const Recti bar(220, 330, 200, 6);
+    const float fraction = partyStamina.fraction();
+    render->FillRect(Recti(bar.x - 2, bar.y - 2, bar.w + 4, bar.h + 4), hudPalette.Glass);
+    render->FillRect(Recti(bar.x - 2, bar.y - 2, bar.w + 4, 2), hudPalette.Sage);
+    render->FillRect(Recti(bar.x - 2, bar.y + bar.h, bar.w + 4, 2), hudPalette.Sage);
+    render->FillRect(Recti(bar.x - 2, bar.y, 2, bar.h), hudPalette.Sage);
+    render->FillRect(Recti(bar.x + bar.w, bar.y, 2, bar.h), hudPalette.Sage);
+    const int fillWidth = static_cast<int>(std::lround(bar.w * std::clamp(fraction, 0.0f, 1.0f)));
+    if (fillWidth > 0)
+        render->FillRect(Recti(bar.x, bar.y, fillWidth, bar.h), staminaBarColor(fraction, partyStamina.isExhausted()));
+}
+
 void GameUI_DrawPartyEffects() {
     if (!isFullscreenGameplay())
         return;
+    drawStaminaBarFullscreen();
 
     std::vector<EffectsStripItem> items;
     items.reserve(18);
@@ -1342,6 +1406,8 @@ bool GameUI_WriteHudPanelHint(Pointi logical) {
 void GameUI_DrawLifeManaBars() {
     if (isFullscreenGameplay())
         return;
+    if (current_screen_type == SCREEN_GAME)
+        drawStaminaBarWindowed();
 
     bool party5 = pParty->pCharacters.size() > 4;
     for (int i = 0; i < pParty->pCharacters.size(); ++i) {

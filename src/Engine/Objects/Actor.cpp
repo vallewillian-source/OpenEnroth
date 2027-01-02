@@ -3881,7 +3881,7 @@ void Actor::makeActorAIList() {
         stealthParty[i] = {character.classType, character.getActualSkillValue(SKILL_CAMPAIGN_STEALTH).level(), character.CanAct()};
     }
     campaignRules().updateStealth(std::span(stealthParty).first(pParty->pCharacters.size()), pParty->pos,
-                                  gameTimer->dt().realtimeSecondsFloat(), pParty->walkSpeed * fWalkSpeedMultiplier);
+                                  gameTimer->dt().realtimeSecondsFloat(), pParty->effectiveWalkSpeed() * fWalkSpeedMultiplier);
     if (uCurrentlyLoadedLevelType == LEVEL_OUTDOOR) {
         makeActorAIListODM();
     } else {

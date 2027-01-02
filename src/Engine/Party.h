@@ -78,6 +78,11 @@ struct Party {
     void ResetPosMiscAndSpellBuffs();
 
     /**
+     * @return                          Walk speed scaled by the configured controller walk speed multiplier.
+     */
+    [[nodiscard]] float effectiveWalkSpeed() const;
+
+    /**
      * @offset 0x493244
      */
     bool hasItem(ItemId uItemID);

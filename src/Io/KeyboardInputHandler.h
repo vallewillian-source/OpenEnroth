@@ -46,7 +46,7 @@ class KeyboardInputHandler {
     bool IsTurnStrafingToggled() const;
     bool IsStealingToggled() const;
     bool IsTakeAllToggled() const;
-    bool IsAdventurerBackcycleToggled() const;
+    bool IsAdventurerBackcycleToggled();
     bool IsSpellBackcycleToggled() const;
     bool IsCastOnClickToggled() const;
 
@@ -56,6 +56,8 @@ class KeyboardInputHandler {
     inline PlatformKey LastPressedKey() const {
         return lastKeyPressed;
     }
+
+    [[nodiscard]] bool isTextInputActive() const { return inputType != TEXT_INPUT_NONE; }
 
     void StartTextInput(TextInputType type, int max_string_len, GUIWindow *pWindow);
     bool ProcessTextInput(PlatformKey key, int c);
@@ -79,7 +81,7 @@ class KeyboardInputHandler {
     void SetWindowInputStatus(WindowInputStatus status);
     void GenerateActions(bool isPaused);
     void ProcessPausedAction(InputAction action);
-    void ProcessGameplayAction(InputAction action);
+    void ProcessGameplayAction(InputAction action, bool fromController);
 
     /**
      * Updates the per-frame analog state and applies analog look rotation.
@@ -95,6 +97,9 @@ class KeyboardInputHandler {
     AnalogInput _analogInput;
     float _lookRemainderYaw = 0.0f;
     float _lookRemainderPitch = 0.0f;
+    bool _sprintArmed = false;
+    bool _sprintActive = false;
+    bool _wasMoving = false;
 
     PlatformKey lastKeyPressed = PlatformKey::KEY_NONE;
     IndexedArray<Duration, INPUT_ACTION_FIRST_VALID, INPUT_ACTION_LAST_VALID> _repeatTimers;
