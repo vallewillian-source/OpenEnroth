@@ -4,6 +4,7 @@ add_subdirectory(AssetPacks)
 add_subdirectory(Campaign1567)
 add_subdirectory(GroundDetail)
 add_subdirectory(HudSkin)
+add_subdirectory(MenuSkin)
 add_subdirectory(Models)
 
 set(MODS_SOURCES
@@ -31,6 +32,7 @@ target_link_libraries(mods
         mods_campaign1567
         mods_grounddetail
         mods_hudskin
+        mods_menuskin
         mods_models)
 
 if(OE_BUILD_TESTS)

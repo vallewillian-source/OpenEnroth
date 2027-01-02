@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 
 #include "GUI/GUIWindow.h"
 
@@ -14,16 +15,27 @@ class GUIWindow_MainMenu : public GUIWindow {
 
     void processMessage(UIMessageType messageType);
 
+    /**
+     * @return                          Index of the option drawn as selected, or -1 when no option has focus.
+     */
+    [[nodiscard]] int focusedOption() const;
+
+    /**
+     * Selects the option drawn in the selected state. Keyboard and controller input can use it to move the focus.
+     *
+     * @param option                    Option index from 0 to 3, or -1 to clear the selection.
+     */
+    void setFocusedOption(int option);
+
  protected:
     GUIButton *pBtnExit = nullptr;
     GUIButton *pBtnCredits = nullptr;
     GUIButton *pBtnLoad = nullptr;
     GUIButton *pBtnNew = nullptr;
 
-    std::shared_ptr<GraphicsImage> main_menu_background;
-
-    std::shared_ptr<GraphicsImage> ui_mainmenu_new;
-    std::shared_ptr<GraphicsImage> ui_mainmenu_load;
-    std::shared_ptr<GraphicsImage> ui_mainmenu_credits;
-    std::shared_ptr<GraphicsImage> ui_mainmenu_exit;
+ private:
+    int _focusedOption = -1;
+    int _pressedOption = -1;
+    bool _mouseFocus = false;
+    std::optional<Pointi> _lastMousePosition;
 };

@@ -11,6 +11,7 @@ Documentation for the mod foundation of the OpenEnroth fork at `vallewillian-sou
 - `AssetPacks` in `src/Mods/AssetPacks/` replaces world textures from `bitmaps.lod` with PNG files of the same size.
 - `Models` in `src/Mods/Models/` draws static 3D models from `models/` on outdoor maps, listed by a package `models.json`. Meshes and textures are shared by instances of the same file, and each entry can opt out of collision with `"solid": false`.
 - `GroundDetail` in `src/Mods/GroundDetail/` reads `chao.json` from packages and supplies the splat map, PBR material layers and ground decal placements drawn by the outdoor terrain renderer. With the module off the classic per-cell terrain is drawn unchanged.
+- The main menu skin in `src/Mods/MenuSkin/` reads the `menu/` folders of loaded packages and supplies the background landscape, foliage, vignette, logo, falling petals and option buttons of the main menu. Without them the menu keeps its options on a plain fallback.
 - The example package is `docs/mods/examples/example-texture/`. It replaces `hhm3ch` with generated art.
 - With every module disabled, which is the default, the `mods` folder is not read and no hook is installed.
 - Only 1567 data has been checked. MM6 and MM8 are not targets of this fork. MM7 assets in `~/Games/MM7` stay a read-only archive for new assets and animations. Formats, tools and resources that 1567 still uses stay in place.

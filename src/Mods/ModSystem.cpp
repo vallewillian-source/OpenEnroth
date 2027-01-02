@@ -8,6 +8,7 @@
 #include "Mods/Campaign1567/Campaign1567Rules.h"
 #include "Mods/GroundDetail/GroundDetailPackages.h"
 #include "Mods/HudSkin/HudSkinPackages.h"
+#include "Mods/MenuSkin/MenuSkinPackages.h"
 #include "Mods/Models/ModelPackages.h"
 
 ModSystem::ModSystem(Config *config) : _config(config) {}
@@ -20,6 +21,7 @@ void ModSystem::load(const FileSystem *fs) {
     _campaign1567.reset();
     _groundDetail.reset();
     _hudSkin.reset();
+    _menuSkin.reset();
     _modelPackages.reset();
 
     const bool loadPackages = _config.AssetPacks.value() || _config.StaticModels.value() || _config.HudSkin.value() ||
@@ -27,8 +29,10 @@ void ModSystem::load(const FileSystem *fs) {
     if (!loadPackages && !_config.Campaign1567.value())
         return;
 
-    if (loadPackages)
+    if (loadPackages) {
         _packages = discoverModPackages(fs, parseModPackageList(_config.Packages.value()));
+        _menuSkin = std::make_unique<MenuSkinPackages>(fs, _packages);
+    }
 
     if (_config.AssetPacks.value()) {
         auto assetPackBitmaps = std::make_unique<AssetPackBitmaps>(fs, _packages);
@@ -73,6 +77,10 @@ GroundDetailSource *ModSystem::groundDetailSource() const {
 
 HudSkinSource *ModSystem::hudSkinSource() const {
     return _hudSkin.get();
+}
+
+MenuSkinSource *ModSystem::menuSkinSource() const {
+    return _menuSkin.get();
 }
 
 const CampaignRules *ModSystem::campaignRules() const {

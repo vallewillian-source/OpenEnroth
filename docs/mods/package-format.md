@@ -15,6 +15,7 @@ A mod package is a folder under `~/.openenroth/mods/<id>/` with a `mod.json` man
 ~/.openenroth/mods/1567-ui/
   mod.json
   hud/ui_bib_painel.png
+  menu/menu_fundo.png
 ~/.openenroth/mods/chao-1618/
   mod.json
   chao.json
@@ -29,6 +30,8 @@ A mod package is a folder under `~/.openenroth/mods/<id>/` with a `mod.json` man
 `models/` is read by the `Models` module, which also needs a `models.json` file at the package root. Model files stay in `models/`. The module draws the models on outdoor maps and makes their triangles solid for party movement and floor checks unless the entry sets `"solid": false`, in the same world transform described below. Meshes and textures are uploaded once per model file and shared by all of its instances. The GLB parser accepts one embedded buffer, triangle primitives with `POSITION`, `NORMAL`, `TEXCOORD_0` and indices, scene nodes with translation and rotation only, materials with base color, normal and metallic-roughness PNG images, and no extensions.
 
 `hud/` is read by the `HudSkin` module. It holds the 41 HUD panel frames listed in `src/Engine/ModHooks/HudSkinSource.h` (`hudPieceTable`), one PNG per state, with the file name and pixel size of the contract. Each file is an 8-bit RGBA PNG with straight alpha. `ui_comp_painel.png` and `ui_bib_painel.png` are 128x128 nine-slice frames with a 40 px margin. Unknown `.png` files in `hud/` produce a warning and are ignored. Frames are decoded on the first request.
+
+`menu/` is read by the main menu skin. It holds the 19 main menu images listed in `src/Engine/ModHooks/MenuSkinSource.h` (`menuPieceTable`): the background landscape, the foreground foliage, the vignette, the logo, three falling petals and the four option buttons in normal, selected and pressed states. Each file is an 8-bit RGBA PNG with straight alpha and the pixel size of the contract. Unknown `.png` files in `menu/` produce a warning and are ignored. Images are decoded on the first request. The main menu skin has no option of its own and reads `menu/` from the packages loaded by the enabled modules, such as `hud_skin`.
 
 `ground/` holds the splat, material and decal PNG files referenced by a package `chao.json` of the `GroundDetail` module. The JSON also lists the splat rectangle, the five material layers, the decal layers and the decal placements. The module draws the splatted PBR ground and the ground decals inside the splat rectangle on the outdoor map, and leaves the classic per-cell terrain outside it. Files in `ground/` are only read through `chao.json`.
 
@@ -133,5 +136,8 @@ Loading a package never stops the game. Problems produce a log warning and the a
 | HUD frame missing from all packages | Warning naming the frame the first time the game requests it. The HUD draws a plain fallback shape. |
 | HUD frame unreadable, not an 8-bit RGBA PNG or wrong size | Warning naming the package, path, reason and expected size. The warning appears once per frame. The HUD draws a plain fallback shape. |
 | Unknown `.png` file in `hud/` | Warning naming the package and file. The file is ignored. |
+| Menu image missing from all packages | Warning naming the image the first time the menu requests it. The menu draws a plain fallback shape or skips the layer. |
+| Menu image unreadable, not an 8-bit RGBA PNG or wrong size | Warning naming the package, path, reason and expected size. The warning appears once per image. The menu draws a plain fallback shape or skips the layer. |
+| Unknown `.png` file in `menu/` | Warning naming the package and file. The file is ignored. |
 
 PNG files are not decoded at load. The first request for a texture or HUD frame decodes its PNG. After a warning the bad entry is removed, so the message does not repeat on every draw.
