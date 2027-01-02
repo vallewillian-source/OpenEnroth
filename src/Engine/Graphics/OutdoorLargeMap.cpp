@@ -3,12 +3,14 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <span>
 #include <string_view>
 #include <vector>
 
 #include "Outdoor.h"
 #include "Engine/Objects/Decoration.h"
+#include "Engine/Tables/TileTable.h"
 
 #include "Utility/Exception.h"
 #include "Utility/Memory/Blob.h"
@@ -88,6 +90,11 @@ void reconstructLargeOutdoorMap(const Blob &odmBlob, OutdoorLocation *dst) {
     }
     std::vector<uint16_t> tiles(tileCount);
     std::memcpy(tiles.data(), data + tileMapOffset, tileCount * sizeof(uint16_t));
+    int tileTableSize = pTileTable->tileCount();
+    for (uint16_t tile : tiles) {
+        if (tile > std::numeric_limits<int16_t>::max() || tile >= tileTableSize)
+            throw Exception("Large outdoor map has tile id {} outside the tile table of {} tiles", tile, tileTableSize);
+    }
     dst->pTerrain.loadLarge(cells, heights, tiles);
 
     dst->pBModels.clear();
