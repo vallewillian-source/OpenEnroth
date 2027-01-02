@@ -2,7 +2,6 @@
 
 #include <memory>
 #include <string>
-#include <vector>
 
 #include "FrameLayout.h"
 #include "Renderer.h"
@@ -29,8 +28,8 @@ class BaseRenderer : public Renderer {
     virtual bool AddBillboardIfVisible(Ptr<GraphicsImage> sprite, int palette, const Vec3f& pos, const Vec2f& scale, BillboardFlags flags, Pid id, int sector = 0) override;
     virtual bool AddSceneryBillboard(Ptr<GraphicsImage> sprite, int palette, const Vec3f &pos, const Vec2f &scale,
                                      BillboardFlags flags, Ptr<GraphicsImage> texture, const Rectf &textureRect) override;
-    virtual bool AddVegetationBillboard(Ptr<GraphicsImage> sprite, int palette, const Vec3f &pos, const Vec2f &scale,
-                                        BillboardFlags flags, Ptr<GraphicsImage> texture, const Rectf &textureRect) override;
+    virtual void SetVegetationRegion(size_t region, std::span<const VegetationInstance> instances) override;
+    virtual void ClearVegetationRegions() override;
 
     virtual void MakeParticleBillboardAndPush(const Particle& p) override;
 
@@ -38,7 +37,7 @@ class BaseRenderer : public Renderer {
 
     virtual bool Reinitialize(bool firstInit) override;
     virtual void DoRenderBillboards_D3D() override;
-    virtual void DrawVegetation() override;
+    virtual void DrawVegetation(std::span<const VegetationRegionDraw> regions, Ptr<GraphicsImage> atlas) override;
 
     virtual Sizei GetRenderDimensions() override;
     virtual Sizei GetPresentDimensions() override;
@@ -70,7 +69,6 @@ class BaseRenderer : public Renderer {
     Sizei outputRender = {0, 0};
     Sizei outputPresent = {0, 0};
     FrameLayout frameLayout;
-    std::vector<RenderBillboardD3D> _vegetationBillboards;
 
  private:
     void updateRenderDimensions();

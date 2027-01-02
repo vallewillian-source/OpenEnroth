@@ -60,6 +60,31 @@ void BillboardUniforms::submit(const OpenGLShader &shader) const {
     fog.submit(shader);
 }
 
+void VegetationUniforms::submit(const OpenGLShader &shader) const {
+    glUniformMatrix4fv(shader.uniformLocation("projection"), 1, GL_FALSE, &projection[0][0]);
+    glUniformMatrix4fv(shader.uniformLocation("view"), 1, GL_FALSE, &view[0][0]);
+    glUniformMatrix3fv(shader.uniformLocation("cameraRotation"), 1, GL_FALSE, &cameraRotation[0][0]);
+    glUniform3f(shader.uniformLocation("cameraPos"), cameraPos.x, cameraPos.y, cameraPos.z);
+    glUniform2f(shader.uniformLocation("viewportCenter"), viewportCenter.x, viewportCenter.y);
+    glUniform1f(shader.uniformLocation("viewPlaneDist"), viewPlaneDist);
+    glUniform1f(shader.uniformLocation("nearClip"), nearClip);
+    glUniform1f(shader.uniformLocation("farClip"), farClip);
+    glUniform1f(shader.uniformLocation("maxDistance"), maxDistance);
+    glUniform1f(shader.uniformLocation("fadeStart"), fadeStart);
+    glUniform1f(shader.uniformLocation("gamma"), gamma);
+    glUniform1i(shader.uniformLocation("paltex2D"), paltex2D);
+    glUniform1i(shader.uniformLocation("texture0"), texture0);
+    glUniform1i(shader.uniformLocation("lightData"), lightData);
+    glUniform1i(shader.uniformLocation("tintArmageddon"), tintArmageddon);
+    glUniform1i(shader.uniformLocation("tintNight"), tintNight);
+    glUniform1i(shader.uniformLocation("tintUnderwater"), tintUnderwater);
+    glUniform1f(shader.uniformLocation("fogDensity"), fogDensity);
+    glUniform1i(shader.uniformLocation("maxTerrainDimming"), maxTerrainDimming);
+    glUniform3f(shader.uniformLocation("underwaterColor"), underwaterColor.x, underwaterColor.y, underwaterColor.z);
+    glUniform1i(shader.uniformLocation("lightCount"), lightCount);
+    fog.submit(shader);
+}
+
 static void submitSunLight(const OpenGLShader &shader, const SunLightUniform &sun) {
     glUniform3f(shader.uniformLocation("sun.direction"), sun.direction.x, sun.direction.y, sun.direction.z);
     glUniform3f(shader.uniformLocation("sun.ambient"), sun.ambient.r, sun.ambient.g, sun.ambient.b);

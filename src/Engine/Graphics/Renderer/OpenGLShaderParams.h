@@ -120,6 +120,33 @@ struct BillboardUniforms {
     void submit(const OpenGLShader &shader) const;
 };
 
+struct VegetationUniforms {
+    glm::mat4 projection = {};
+    glm::mat4 view = {};
+    glm::mat3 cameraRotation = {};
+    Vec3f cameraPos;
+    Vec2f viewportCenter;
+    float viewPlaneDist = 0;
+    float nearClip = 0;
+    float farClip = 0;
+    float maxDistance = 0;
+    float fadeStart = 0;
+    FogUniforms fog;
+    float gamma = 0;
+    int paltex2D = 1;
+    int texture0 = 0;
+    int lightData = 2;
+    int tintArmageddon = 0;
+    int tintNight = 0;
+    int tintUnderwater = 0;
+    float fogDensity = 0;
+    int maxTerrainDimming = 0;
+    Vec3f underwaterColor;
+    int lightCount = 0;
+
+    void submit(const OpenGLShader &shader) const;
+};
+
 struct ShaderVertex {
     Vec3f pos;
     Vec2f texuv;

@@ -1,7 +1,9 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <memory>
+#include <span>
 
 #include "Library/Image/Image.h"
 #include "Library/Color/Color.h"
@@ -32,6 +34,27 @@ struct TextColors : std::array<Color, 4> {
     TextColors() = default;
     TextColors(Color color0, Color color1 = Color(), Color color2 = Color(), Color color3 = Color()) // NOLINT: implicit conversion is intended.
         : std::array<Color, 4>({{color0, color1, color2, color3}}) {}
+};
+
+/**
+ * One plant stored in a vegetation region buffer.
+ */
+struct VegetationInstance {
+    Vec3f pos;
+    float halfWidth = 0.0f; // Sprite half width in pixels, negative when the sprite is mirrored.
+    float height = 0.0f; // Sprite height in pixels.
+    float scale = 0.0f; // World units per sprite pixel.
+    Vec2f atlasOrigin;
+    Vec2f atlasSize;
+    float paletteId = 0.0f;
+};
+
+/**
+ * Vegetation region to draw in the current frame.
+ */
+struct VegetationRegionDraw {
+    size_t region = 0;
+    size_t instanceCount = 0;
 };
 
 class Renderer {
@@ -104,20 +127,17 @@ class Renderer {
                                      const Rectf &textureRect = Rectf(0.0f, 0.0f, 1.0f, 1.0f)) = 0;
 
     /**
-     * Adds a billboard to the vegetation pass of a large outdoor map. These billboards are drawn separately from the
-     * common billboards.
+     * Replaces one vegetation region buffer with the given plants.
      *
-     * @param sprite                    Sprite that sets the size.
-     * @param palette                   Sprite palette.
-     * @param pos                       World position of the middle of the sprite's lower edge.
-     * @param scale                     World units per pixel of the sprite.
-     * @param flags                     Billboard flags.
-     * @param texture                   Atlas texture to draw instead of `sprite`.
-     * @param textureRect               Region of `texture` to draw, normalized to the range 0 to 1.
-     * @return                          Whether the billboard was added.
+     * @param region                    Region index.
+     * @param instances                 Plants of the region, in draw order.
      */
-    virtual bool AddVegetationBillboard(Ptr<GraphicsImage> sprite, int palette, const Vec3f &pos, const Vec2f &scale,
-                                        BillboardFlags flags, Ptr<GraphicsImage> texture, const Rectf &textureRect) = 0;
+    virtual void SetVegetationRegion(size_t region, std::span<const VegetationInstance> instances) = 0;
+
+    /**
+     * Releases all vegetation region buffers.
+     */
+    virtual void ClearVegetationRegions() = 0;
 
     virtual void DrawProjectile(float srcX, float srcY, float a3, float a4,
                                 float dstX, float dstY, float a7, float a8,
@@ -239,10 +259,13 @@ class Renderer {
     virtual void DoRenderBillboards_D3D() = 0;
 
     /**
-     * Draws the vegetation billboards added since the last call in their own pass, nearest first, discarding empty
-     * pixels and writing depth. Common billboards drawn afterwards test against this depth.
+     * Draws the given vegetation regions in their own pass, nearest first, discarding empty pixels and writing depth.
+     * Common billboards drawn afterwards test against this depth.
+     *
+     * @param regions                   Regions to draw, in draw order.
+     * @param atlas                     Atlas texture that holds the sprites of all regions.
      */
-    virtual void DrawVegetation() = 0;
+    virtual void DrawVegetation(std::span<const VegetationRegionDraw> regions, Ptr<GraphicsImage> atlas) = 0;
 
     virtual void flushAndScale() = 0;
     virtual void swapBuffers() = 0;

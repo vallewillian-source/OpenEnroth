@@ -114,12 +114,16 @@ void OutdoorVegetation::clear() {
     _species.clear();
     _regions.clear();
     _regionOrder.clear();
+    _drawList.clear();
     _atlas.reset();
     _canopyTexture.reset();
     _canopyVertices.clear();
     _canopyBlocks.clear();
     _canopyRevision++;
+    _regionBuffersDirty = false;
     _limitReported = false;
+    if (render)
+        render->ClearVegetationRegions();
 }
 
 void OutdoorVegetation::releaseAtlasRenderId() {
@@ -130,6 +134,13 @@ void OutdoorVegetation::releaseAtlasRenderId() {
 void OutdoorVegetation::releaseCanopyRenderId() {
     if (_canopyTexture)
         _canopyTexture->releaseRenderId();
+}
+
+void OutdoorVegetation::releaseRegionBuffers() {
+    if (render)
+        render->ClearVegetationRegions();
+    _drawList.clear();
+    _regionBuffersDirty = _atlas != nullptr && !_regions.empty();
 }
 
 bool OutdoorVegetation::loadData(const Blob &blob, const OutdoorTerrain &terrain, std::string_view filename) {
@@ -267,8 +278,10 @@ bool OutdoorVegetation::loadData(const Blob &blob, const OutdoorTerrain &terrain
         begin = end;
     }
 
-    if (!_species.empty() && engine->config->graphics.VegetationAtlas.value())
-        buildAtlas(filename);
+    if (!_species.empty() && engine->config->graphics.VegetationAtlas.value()) {
+        if (buildAtlas(filename))
+            buildRegionBuffers();
+    }
 
     return true;
 }
@@ -534,6 +547,34 @@ void OutdoorVegetation::loadCanopy(const OutdoorTerrain &terrain, std::string_vi
     _canopyRevision++;
 }
 
+void OutdoorVegetation::buildRegionBuffers() {
+    assert(render != nullptr);
+
+    render->ClearVegetationRegions();
+    std::vector<VegetationInstance> instances;
+    for (size_t regionIndex = 0; regionIndex < _regions.size(); regionIndex++) {
+        const Region &region = _regions[regionIndex];
+        instances.clear();
+        instances.reserve(region.plants.size());
+        for (const Plant &plant : region.plants) {
+            const Species &species = _species[plant.species];
+            VegetationInstance instance;
+            instance.pos = plant.pos;
+            instance.halfWidth = static_cast<float>(species.sprite->width() / 2);
+            if (plant.mirrored)
+                instance.halfWidth = -instance.halfWidth;
+            instance.height = static_cast<float>(species.sprite->height());
+            instance.scale = plant.scale;
+            instance.atlasOrigin = Vec2f(species.textureRect.x, species.textureRect.y);
+            instance.atlasSize = Vec2f(species.textureRect.w, species.textureRect.h);
+            instance.paletteId = static_cast<float>(species.paletteId);
+            instances.push_back(instance);
+        }
+        render->SetVegetationRegion(regionIndex, instances);
+    }
+    _regionBuffersDirty = false;
+}
+
 void OutdoorVegetation::draw() {
     const float maxDistance = engine->config->graphics.VegetationDistance.value();
     if (maxDistance <= 0.0f || _regions.empty())
@@ -547,6 +588,47 @@ void OutdoorVegetation::draw() {
         return horizontalDistanceSquared(_regions[left].center, camera) <
                horizontalDistanceSquared(_regions[right].center, camera);
     });
+
+    if (_atlas) {
+        if (_regionBuffersDirty)
+            buildRegionBuffers();
+
+        _drawList.clear();
+        int remaining = maxVegetationBillboards;
+        bool limitReached = false;
+
+        for (size_t regionIndex : _regionOrder) {
+            const Region &region = _regions[regionIndex];
+            if (horizontalDistance(region.center, camera) - region.radius > maxDistance)
+                continue;
+            if (!IsSphereInFrustum(region.center, region.radius))
+                continue;
+
+            int count = static_cast<int>(region.plants.size());
+            if (count <= 0)
+                continue;
+            if (remaining <= 0) {
+                limitReached = true;
+                break;
+            }
+
+            int take = std::min(count, remaining);
+            if (take < count)
+                limitReached = true;
+            _drawList.push_back({regionIndex, static_cast<size_t>(take)});
+            remaining -= take;
+            if (limitReached)
+                break;
+        }
+
+        if (limitReached && !_limitReported) {
+            _limitReported = true;
+            MM_WARNING("Vegetation billboard limit of {} reached, some plants are not drawn", maxVegetationBillboards);
+        }
+        if (!_drawList.empty())
+            render->DrawVegetation(_drawList, _atlas.get());
+        return;
+    }
 
     const float fadeStart = maxDistance * (1.0f - fadeFraction);
     const int maxPlants = _atlas ? maxAtlasVegetationBillboards : maxVegetationBillboards;
@@ -586,19 +668,8 @@ void OutdoorVegetation::draw() {
             BillboardFlags flags;
             if (plant.mirrored)
                 flags |= BILLBOARD_MIRRORED;
-            bool added = false;
-            if (_atlas) {
-                added = render->AddVegetationBillboard(species.sprite, species.paletteId, plant.pos,
-                                                       Vec2f(scale, scale), flags, _atlas.get(), species.textureRect);
-            } else {
-                added = render->AddSceneryBillboard(species.sprite, species.paletteId, plant.pos, Vec2f(scale, scale),
-                                                    flags);
-            }
-            if (added)
+            if (render->AddSceneryBillboard(species.sprite, species.paletteId, plant.pos, Vec2f(scale, scale), flags))
                 drawn++;
         }
     }
-
-    if (_atlas)
-        render->DrawVegetation();
 }

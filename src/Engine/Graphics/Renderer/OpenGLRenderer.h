@@ -116,7 +116,9 @@ class OpenGLRenderer : public BaseRenderer {
 
  protected:
     virtual void DoRenderBillboards_D3D() override;
-    virtual void DrawVegetation() override;
+    virtual void SetVegetationRegion(size_t region, std::span<const VegetationInstance> instances) override;
+    virtual void ClearVegetationRegions() override;
+    virtual void DrawVegetation(std::span<const VegetationRegionDraw> regions, Ptr<GraphicsImage> atlas) override;
 
     void DrawIndoorSky(int uFaceID);
     void DrawOutdoorSkyPolygon(int numVertices, Ptr<GraphicsImage> texture, int dimmingLevel);
@@ -273,6 +275,17 @@ class OpenGLRenderer : public BaseRenderer {
     OpenGLVertexBuffer<BillboardVertex> _billboardBuffer;
     std::vector<BillboardVertex> _billboardVertices;
     GLuint paltex2D{};
+
+    // vegetation regions
+    struct VegetationRegionBuffer {
+        GLuint vao = 0;
+        GLuint vbo = 0;
+        GLsizei instanceCount = 0;
+    };
+    std::vector<VegetationRegionBuffer> _vegetationRegions;
+    GLuint _vegetationQuadBuffer = 0;
+    GLuint _vegetationLightsTexture = 0;
+    void releaseVegetationRegions();
 
     // decal shader
     OpenGLVertexBuffer<DecalVertex> _decalBuffer;
