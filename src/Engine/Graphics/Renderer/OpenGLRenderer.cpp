@@ -89,6 +89,16 @@ static GLuint panelsFramebuffer = 0;
 static GLuint panelsTexture = 0;
 static bool OpenGLES = false;
 
+/**
+ * Normal-weather outdoor haze: the neutral time-of-day tint pushed toward light sky blue.
+ *
+ * @param neutral                   Neutral tint from GetActorTintColor.
+ * @return                          Haze color tinted toward light sky blue.
+ */
+static Colorf outdoorAirFogTint(Colorf neutral) {
+    return Colorf(neutral.r * 0.80f, neutral.g * 0.91f, neutral.b, neutral.a);
+}
+
 static SunLightUniform outdoorSunUniforms() {
     float ambient = pParty->uCurrentMinute + pParty->uCurrentHour * 60.0f; // 0 - > 1439
     ambient = 0.15 + (sinf(((ambient - 360.0f) * 2 * M_PI) / 1440) + 1) * 0.27f;
@@ -2171,6 +2181,7 @@ void OpenGLRenderer::DrawOutdoorSkyPolygon(int numVertices, Ptr<GraphicsImage> t
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 
     Colorf uTint = GetActorTintColor(dimmingLevel, 0, VertexRenderList[0].vWorldViewPosition.x, 1, 0).toColorf();
+    Colorf uFogTint = GetLevelFogColor() == Color() ? outdoorAirFogTint(uTint) : uTint;
     float scrspace = pCamera3D->GetFarClip();
 
     // load up poly
@@ -2211,7 +2222,7 @@ void OpenGLRenderer::DrawOutdoorSkyPolygon(int numVertices, Ptr<GraphicsImage> t
             v0.texuv = Vec2f(0.5f, 0.5f);
             v0.texw = 1.0f;
             v0.screenspace = scrspace;
-            v0.color = uTint;
+            v0.color = uFogTint;
             v0.color.a = 0;
             v0.texid = texidsolid;
 
@@ -2223,7 +2234,7 @@ void OpenGLRenderer::DrawOutdoorSkyPolygon(int numVertices, Ptr<GraphicsImage> t
                 v.texuv = Vec2f(0.5f, 0.5f);
                 v.texw = 1.0f;
                 v.screenspace = scrspace;
-                v.color = uTint;
+                v.color = uFogTint;
                 v.color.a = ((z + i) == 7) ? 0.0f : 1.0f;
                 v.texid = texidsolid;
             }
@@ -2240,7 +2251,7 @@ void OpenGLRenderer::DrawOutdoorSkyPolygon(int numVertices, Ptr<GraphicsImage> t
             v0.texuv = Vec2f(0.5f, 0.5f);
             v0.texw = 1.0f;
             v0.screenspace = scrspace;
-            v0.color = uTint;
+            v0.color = uFogTint;
             v0.texid = texidsolid;
 
             // copy other two (z+1)(z+2)
@@ -2251,7 +2262,7 @@ void OpenGLRenderer::DrawOutdoorSkyPolygon(int numVertices, Ptr<GraphicsImage> t
                 v.texuv = Vec2f(0.5f, 0.5f);
                 v.texw = 1.0f;
                 v.screenspace = scrspace;
-                v.color = uTint;
+                v.color = uFogTint;
                 v.texid = texidsolid;
             }
         }
@@ -2300,8 +2311,8 @@ void OpenGLRenderer::DrawForcePerVerts() {
             uniforms.fog.weakDistance = pCamera3D->GetFarClip();
             uniforms.fog.strongDistance = pCamera3D->GetFarClip();
             uniforms.fog.clipDistance = pCamera3D->GetFarClip();
-            float fogVal = _forcePerVertices[0].color.r;
-            uniforms.fog.color = Colorf(fogVal, fogVal, fogVal);
+            Colorf uTint = GetActorTintColor(31, 0, pCamera3D->GetFarClip(), 1, 0).toColorf();
+            uniforms.fog.color = outdoorAirFogTint(uTint);
         }
     } else {
         uniforms.fog.weakDensity = 0.0f;
@@ -2361,7 +2372,7 @@ void OpenGLRenderer::SetFogParametersGL() {
 
             // grabs sky back fog colour
             Color uTint = GetActorTintColor(31, 0, fog.clipDistance, 1, 0);
-            fog.color = uTint.toColorf();
+            fog.color = outdoorAirFogTint(uTint.toColorf());
         }
     } else {
         // puts fog beyond viewclip so we never see it

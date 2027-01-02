@@ -14,9 +14,9 @@ const float WATER_A1 = 4.6;
 const float WATER_A2 = 2.4;
 const float WATER_A3 = 1.2;
 
-// Palette for a closed tropical bay: olive-green open water, sandy shallows and warm off-white foam.
-const vec3 WATER_DEEP_COLOR = vec3(0.145, 0.215, 0.160);
-const vec3 WATER_SHALLOW_COLOR = vec3(0.400, 0.430, 0.310);
+// Palette for a sunny tropical bay: cobalt open water, turquoise shallows and warm off-white foam.
+const vec3 WATER_DEEP_COLOR = vec3(0.045, 0.190, 0.420);
+const vec3 WATER_SHALLOW_COLOR = vec3(0.200, 0.580, 0.660);
 const vec3 WATER_FOAM_COLOR = vec3(0.800, 0.820, 0.780);
 const vec3 WATER_SPECULAR_COLOR = vec3(1.000, 0.970, 0.900);
 
