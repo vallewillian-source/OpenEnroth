@@ -426,6 +426,153 @@ void OpenGLRenderer::ClearHudLayers() {
         glEnable(GL_SCISSOR_TEST);
 }
 
+void OpenGLRenderer::BeginPanelLayer() {
+    _panelLayerActive = false;
+    if (!frameLayout.fullscreenHud || !panelsFramebuffer)
+        return;
+
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, panelsFramebuffer);
+    glDisable(GL_SCISSOR_TEST);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glDepthMask(GL_FALSE);
+    glEnable(GL_BLEND);
+    glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glViewport(0, 0, outputPresent.w, outputPresent.h);
+
+    _panelsLayerUsed = true;
+    _panelLayerActive = true;
+}
+
+void OpenGLRenderer::EndPanelLayer() {
+    if (!_panelLayerActive)
+        return;
+    _panelLayerActive = false;
+
+    if (frameLayout.isLayered()) {
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, framebuffer);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, framebufferTextures[0], 0);
+        glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, framebufferTextures[1], 0);
+        GL_Check_Framebuffer(__FUNCTION__);
+    } else {
+        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    }
+
+    _sceneTargetActive = false;
+    if (frameLayout.isLayered())
+        SetUIClipRect(clipRect);
+    glDepthMask(GL_FALSE);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_SCISSOR_TEST);
+    _set_ortho_projection();
+    _set_ortho_modelview();
+}
+
+void OpenGLRenderer::DrawPanelImage(const RgbaImage &image, const Recti &srcRect, const Recti &dstRect, Color tint) {
+    if (!_panelLayerActive || image.width() <= 0 || image.height() <= 0 || srcRect.isEmpty() || dstRect.isEmpty())
+        return;
+
+    GLuint texture = panelTexture(image);
+    drawPanelQuad(texture, image.size(), srcRect, dstRect, tint);
+}
+
+void OpenGLRenderer::FillPanelRect(const Recti &rect, Color color) {
+    if (!_panelLayerActive || rect.isEmpty())
+        return;
+
+    GLuint texture = solidFillTexture()->renderId().value();
+    drawPanelQuad(texture, Sizei(1, 1), Recti(0, 0, 1, 1), rect, color);
+}
+
+GLuint OpenGLRenderer::panelTexture(const RgbaImage &image) {
+    auto position = _panelTextures.find(&image);
+    if (position != _panelTextures.end())
+        return position->second;
+
+    GLuint texture = 0;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, image.width(), image.height(), 0, GL_RGBA, GL_UNSIGNED_BYTE, image.pixels().data());
+    glBindTexture(GL_TEXTURE_2D, 0);
+    _panelTextures.emplace(&image, texture);
+    return texture;
+}
+
+void OpenGLRenderer::drawPanelQuad(GLuint texture, Sizei textureSize, const Recti &srcRect, const Recti &dstRect, Color tint) {
+    if (!_twodBuffer) {
+        _twodBuffer.reset(GL_DYNAMIC_DRAW,
+            &TwoDVertex::pos,
+            &TwoDVertex::texuv,
+            &TwoDVertex::color,
+            &TwoDVertex::texid,
+            &TwoDVertex::paletteid);
+    }
+
+    ensurePaletteTexture();
+
+    const float u1 = static_cast<float>(srcRect.x) / textureSize.w;
+    const float v1 = static_cast<float>(srcRect.y) / textureSize.h;
+    const float u2 = static_cast<float>(srcRect.x + srcRect.w) / textureSize.w;
+    const float v2 = static_cast<float>(srcRect.y + srcRect.h) / textureSize.h;
+    const float x1 = static_cast<float>(dstRect.x);
+    const float y1 = static_cast<float>(dstRect.y);
+    const float x2 = static_cast<float>(dstRect.x + dstRect.w);
+    const float y2 = static_cast<float>(dstRect.y + dstRect.h);
+    Colorf cf = tint.toColorf();
+    float textureId = static_cast<float>(texture);
+
+    std::array<TwoDVertex, 6> vertices = {};
+    auto addVertex = [&](int index, float x, float y, float u, float v) {
+        TwoDVertex &vertex = vertices[index];
+        vertex.pos = Vec3f(x, y, 0.0f);
+        vertex.texuv = Vec2f(u, v);
+        vertex.color = cf;
+        vertex.texid = textureId;
+        vertex.paletteid = 0;
+    };
+    addVertex(0, x1, y1, u1, v1);
+    addVertex(1, x2, y1, u2, v1);
+    addVertex(2, x2, y2, u2, v2);
+    addVertex(3, x1, y1, u1, v1);
+    addVertex(4, x2, y2, u2, v2);
+    addVertex(5, x1, y2, u1, v2);
+
+    glViewport(0, 0, outputPresent.w, outputPresent.h);
+
+    _twodBuffer.update(vertices);
+    _twodBuffer.bind();
+
+    twodshader.use();
+    glActiveTexture(GL_TEXTURE0 + PALETTE_TEXTURE_UNIT);
+    glBindTexture(GL_TEXTURE_2D, paltex2D);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+    TwoDUniforms uniforms;
+    uniforms.projection = glm::ortho(0.0f, static_cast<float>(outputPresent.w),
+                                     static_cast<float>(outputPresent.h), 0.0f, -1.0f, 1.0f);
+    uniforms.view = glm::mat4(1);
+    uniforms.paltex2D = PALETTE_TEXTURE_UNIT;
+    uniforms.texture0 = 0;
+    uniforms.submit(twodshader);
+
+    glDrawArrays(GL_TRIANGLES, 0, vertices.size());
+    drawcalls++;
+
+    twodshader.unuse();
+    _twodBuffer.unbind();
+    glBindTexture(GL_TEXTURE_2D, 0);
+}
+
 void OpenGLRenderer::DrawProjectile(float srcX, float srcY, float srcworldview, float srcfovoworldview,
                                     float dstX, float dstY, float dstworldview, float dstfovoworldview,
                                     Ptr<GraphicsImage> texture) {

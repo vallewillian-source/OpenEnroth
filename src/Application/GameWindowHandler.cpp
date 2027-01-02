@@ -8,6 +8,7 @@
 #include "Arcomage/Arcomage.h"
 
 #include "GUI/UI/UIPopup.h"
+#include "GUI/UI/UISpell.h"
 
 #include "Engine/Engine.h"
 #include "Engine/Resources/EngineFileSystem.h"
@@ -187,6 +188,21 @@ void GameWindowHandler::OnMouseLeftClick(Pointi position, bool isDoubleClick) {
         pMediaPlayer->StopMovie();
 
         position = mouse->setPosition(position);
+
+        if (engine && render->isFullscreenHud() && current_screen_type == SCREEN_GAME &&
+            !isHoldingMouseRightButton() && !pGameOverWindow) {
+            int characterIndex = GameUI_StatusSlotAt(position);
+            if (characterIndex >= 0) {
+                engine->_messageQueue->clear();
+                if (pGUIWindow_CastTargetedSpell) {
+                    if (pGUIWindow_CastTargetedSpell->targetsCharacters())
+                        engine->_messageQueue->addMessageCurrentFrame(UIMSG_CastSpell_TargetCharacter, characterIndex, 0);
+                } else {
+                    engine->_messageQueue->addMessageCurrentFrame(UIMSG_SelectCharacter, characterIndex, 0);
+                }
+                return;
+            }
+        }
 
         if (GetCurrentMenuID() == MENU_CREATEPARTY)
             UI_OnKeyDown(PlatformKey::KEY_SELECT);

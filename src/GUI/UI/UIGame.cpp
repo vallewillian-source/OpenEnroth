@@ -1,6 +1,8 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <algorithm>
+#include <array>
+#include <span>
 #include <string>
 #include <utility>
 #include <memory>
@@ -48,6 +50,7 @@
 #include "GUI/UI/UIHouses.h"
 #include "GUI/UI/UIStatusBar.h"
 #include "GUI/UI/UISpellbook.h"
+#include "GUI/Hud/StatusPanel.h"
 
 #include "Io/InputEnumFunctions.h"
 #include "Io/Mouse.h"
@@ -640,6 +643,196 @@ static bool isFullscreenGameplay() {
     return render->isFullscreenHud() && current_screen_type == SCREEN_GAME;
 }
 
+static int hudFollowerCount() {
+    if (!engine || isHirelingsBlockedOnMap(engine->_currentLoadedMapId))
+        return 0;
+    FlatHirelings hirelings;
+    hirelings.Prepare();
+    return hirelings.Size();
+}
+
+static HudInternalScreen hudInternalScreenForCurrentScreen() {
+    switch (current_screen_type) {
+    case SCREEN_BOOKS:
+        return HudInternalScreen::HUD_INTERNAL_SCREEN_BOOK;
+    case SCREEN_NPC_DIALOGUE:
+    case SCREEN_HOUSE:
+    case SCREEN_CHARACTERS:
+    case SCREEN_CHANGE_LOCATION:
+        return HudInternalScreen::HUD_INTERNAL_SCREEN_RIGHT_PANEL;
+    default:
+        return HudInternalScreen::HUD_INTERNAL_SCREEN_NONE;
+    }
+}
+
+HudLayout currentHudLayout() {
+    HudLayoutInput input;
+    input.windowSize = render->GetPresentDimensions();
+    input.partyMemberCount = pParty ? pParty->pCharacters.size() : 0;
+    input.followerCount = pParty ? hudFollowerCount() : 0;
+    input.screen = hudInternalScreenForCurrentScreen();
+    return HudLayout(input);
+}
+
+static HudSkin &gameHudSkin() {
+    static HudSkin skin;
+    static HudSkinSource *boundSource = nullptr;
+    HudSkinSource *source = engine ? engine->hudSkinSource() : nullptr;
+    if (source != boundSource) {
+        boundSource = source;
+        skin.setSource(source);
+    }
+    return skin;
+}
+
+static StatusPanel &gameStatusPanel() {
+    static StatusPanel panel(gameHudSkin());
+    return panel;
+}
+
+class StatusPanelDrawTarget final : public HudDrawTarget {
+ public:
+    virtual void drawImage(const RgbaImage &image, const Recti &srcRect, const Recti &dstRect, Color tint) override {
+        render->DrawPanelImage(image, srcRect, dstRect, tint);
+    }
+
+    virtual void fillRect(const Recti &rect, Color color) override {
+        render->FillPanelRect(rect, color);
+    }
+};
+
+static HudPiece statusRingPiece(int index) {
+    bool ready = false;
+    if (pParty->bTurnBasedModeOn) {
+        if (pTurnEngine->turn_stage != TE_WAIT && !pTurnEngine->pQueue.empty() &&
+            pTurnEngine->pQueue[0].uPackedID.type() == OBJECT_Character) {
+            for (const TurnBased_QueueElem &element : pTurnEngine->pQueue) {
+                if (element.uPackedID.type() != OBJECT_Character)
+                    break;
+                if (element.uPackedID.id() == index) {
+                    ready = true;
+                    break;
+                }
+            }
+        }
+    } else {
+        const Character &character = pParty->pCharacters[index];
+        ready = character.CanAct() && !character.timeToRecovery;
+    }
+
+    if (!ready)
+        return HudPiece::HUD_PIECE_STATUS_SLOT_ANEL_NEUTRO;
+    if (pParty->GetRedAlert())
+        return HudPiece::HUD_PIECE_STATUS_SLOT_ANEL_VERMELHO;
+    if (pParty->GetYellowAlert())
+        return HudPiece::HUD_PIECE_STATUS_SLOT_ANEL_AMARELO;
+    return HudPiece::HUD_PIECE_STATUS_SLOT_ANEL_VERDE;
+}
+
+static const std::shared_ptr<GraphicsImage> &statusPortraitFrame(int index) {
+    Character *player = &pParty->pCharacters[index];
+    if (player->IsEradicated())
+        return game_ui_player_face_eradicated[index];
+    if (player->IsDead())
+        return game_ui_player_face_dead[index];
+
+    int faceTextureIndex = 1;
+    if (player->portrait == PORTRAIT_TALK) {
+        faceTextureIndex = player->talkAnimation.currentFrameIndex();
+    } else {
+        faceTextureIndex = pPortraitFrameTable->animationFrameIndex(pPortraitFrameTable->animationId(player->portrait),
+                                                                    player->portraitTimePassed);
+    }
+    player->portraitImageIndex = faceTextureIndex - 1;
+    return game_ui_player_faces[index][player->portraitImageIndex];
+}
+
+static StatusSlotView buildStatusSlotView(int index) {
+    StatusSlotView view;
+    const Character &player = pParty->pCharacters[index];
+
+    const std::shared_ptr<GraphicsImage> &portrait = statusPortraitFrame(index);
+    if (portrait) {
+        RgbaImage &rgba = portrait->rgba();
+        if (rgba.width() > 0 && rgba.height() > 0)
+            view.portrait = &rgba;
+    }
+    view.portraitTint = pParty->pPartyBuffs[PARTY_BUFF_INVISIBILITY].Active() ? colorTable.MediumGrey : Color(255, 255, 255);
+    view.ring = statusRingPiece(index);
+    view.selected = pParty->hasActiveCharacter() && pParty->activeCharacterIndex() == index;
+
+    const int maxHealth = player.GetMaxHealth();
+    if (player.health > 0 && maxHealth > 0) {
+        double ratio = static_cast<double>(player.health) / maxHealth;
+        if (ratio > 1.0)
+            ratio = 1.0;
+        view.healthFraction = static_cast<float>(ratio);
+        if (ratio > 0.5)
+            view.healthBar = HudPiece::HUD_PIECE_STATUS_BARRA_VIDA_VERDE;
+        else if (ratio > 0.25)
+            view.healthBar = HudPiece::HUD_PIECE_STATUS_BARRA_VIDA_AMARELA;
+        else
+            view.healthBar = HudPiece::HUD_PIECE_STATUS_BARRA_VIDA_VERMELHA;
+    }
+
+    const int maxMana = player.GetMaxMana();
+    if (player.mana > 0 && maxMana > 0) {
+        double ratio = static_cast<double>(player.mana) / maxMana;
+        if (ratio > 1.0)
+            ratio = 1.0;
+        view.manaFraction = static_cast<float>(ratio);
+    }
+
+    view.effects = {{
+        player.pCharacterBuffs[CHARACTER_BUFF_BLESS].Active(),
+        player.pCharacterBuffs[CHARACTER_BUFF_PRESERVATION].Active(),
+        player.pCharacterBuffs[CHARACTER_BUFF_HAMMERHANDS].Active(),
+        player.pCharacterBuffs[CHARACTER_BUFF_PAIN_REFLECTION].Active(),
+    }};
+    return view;
+}
+
+void GameUI_DrawStatusPanel() {
+    if (!isFullscreenGameplay())
+        return;
+
+    const int count = pParty->pCharacters.size();
+    if (count <= 0)
+        return;
+
+    HudLayout layout = currentHudLayout();
+    std::array<StatusSlotView, PartyMembers::CAPACITY> views = {};
+    for (int i = 0; i < count; ++i)
+        views[i] = buildStatusSlotView(i);
+
+    render->BeginPanelLayer();
+    StatusPanelDrawTarget target;
+    gameStatusPanel().draw(layout, std::span<const StatusSlotView>(views.data(), count), target);
+    render->EndPanelLayer();
+}
+
+int GameUI_StatusSlotAt(Pointi logical) {
+    if (!render || !render->isFullscreenHud() || current_screen_type != SCREEN_GAME)
+        return -1;
+    HudLayout layout = currentHudLayout();
+    return StatusPanel::slotAt(layout, logical);
+}
+
+Recti GameUI_StatusPortraitRect(int characterIndex) {
+    HudLayout layout = currentHudLayout();
+    return layout.statusPortrait(characterIndex).logical;
+}
+
+Recti GameUI_TurnOverlayAnchor() {
+    HudLayout layout = currentHudLayout();
+    if (pParty->hasActiveCharacter()) {
+        Recti portrait = layout.statusPortrait(pParty->activeCharacterIndex()).logical;
+        if (!portrait.isEmpty())
+            return portrait;
+    }
+    return layout.panel(HudPanel::HUD_PANEL_STATUS).logical;
+}
+
 //----- (0041AD6E) --------------------------------------------------------
 void GameUI_DrawRightPanelItems() {
     if (isFullscreenGameplay())
@@ -807,6 +1000,21 @@ void GameUI_WritePointedObjectStatusString() {
                     engine->_statusBar->clearPermanent();
                 uLastPointedObjectID = Pid();
                 return;
+            }
+
+            if (fullscreenWorld) {
+                HudLayout layout = currentHudLayout();
+                int slot = StatusPanel::slotAt(layout, Pointi(pX, pY));
+                if (slot >= 0) {
+                    if (StatusPanel::healthBarRect(layout, slot).contains(mousePos) ||
+                        StatusPanel::manaBarRect(layout, slot).contains(mousePos)) {
+                        GameUI_handleHintMessage(UIMSG_ShowStatus_ManaHP, slot + 1);
+                    } else {
+                        GameUI_handleHintMessage(UIMSG_ShowStatus_Player, slot);
+                    }
+                    uLastPointedObjectID = Pid::dummy();
+                    return;
+                }
             }
 
             Vis_PIDAndDepth pickedObject = engine->PickMouseForInfo();

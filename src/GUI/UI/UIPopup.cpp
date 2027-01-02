@@ -110,8 +110,13 @@ static bool portraitContainsPoint(Pointi mousePos, int characterIndex) {
 bool tryUseItemOnPortrait(Pointi mousePos) {
     if (pParty->pPickedItem.itemId == ITEM_NULL)
         return false;
-    if (render->isFullscreenHud() && current_screen_type == SCREEN_GAME)
-        return false;
+    if (render->isFullscreenHud() && current_screen_type == SCREEN_GAME) {
+        int characterIndex = GameUI_StatusSlotAt(mousePos);
+        if (characterIndex < 0)
+            return false;
+        useHeldItem(characterIndex);
+        return true;
+    }
     int count = std::min<int>(pParty->pCharacters.size(), PartyMembers::CAPACITY);
     for (int i = 0; i < count; ++i) {
         if (portraitContainsPoint(mousePos, i)) {
@@ -1796,6 +1801,11 @@ void UI_OnMouseRightClick(Pointi mousePos) {
             if (GetCurrentMenuID() > MENU_MAIN) break;
 
             if (render->isFullscreenHud()) {
+                int characterIndex = GameUI_StatusSlotAt(mousePos);
+                if (characterIndex >= 0) {
+                    GameUI_CharacterQuickRecord_Draw(Recti(38, 60, 400, 200), characterIndex);
+                    break;
+                }
                 if (pViewport.contains(mousePos)) {
                     Recti popup_window(mousePos.x - 350, 40, 320, 320);
                     if (mousePos.x <= pViewport.center().x)

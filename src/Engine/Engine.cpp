@@ -233,6 +233,11 @@ void Engine::DrawGUI() {
     bool fullscreenGameplay = render->isFullscreenHud() && current_screen_type == SCREEN_GAME;
 
     if (fullscreenGameplay) {
+        GameUI_DrawStatusPanel();
+        if (!pMovie_Track) {
+            spell_fx_renderer->DrawPlayerBuffAnims();
+            turnBasedOverlay.drawOver(GameUI_TurnOverlayAnchor());
+        }
         _statusBar->drawText();
     } else {
         GameUI_DrawRightPanelFrames();

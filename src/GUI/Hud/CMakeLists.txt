@@ -3,12 +3,14 @@ cmake_minimum_required(VERSION 3.27 FATAL_ERROR)
 set(GUI_HUD_SOURCES
         HudLayout.cpp
         HudPainter.cpp
-        HudSkin.cpp)
+        HudSkin.cpp
+        StatusPanel.cpp)
 
 set(GUI_HUD_HEADERS
         HudLayout.h
         HudPainter.h
-        HudSkin.h)
+        HudSkin.h
+        StatusPanel.h)
 
 add_library(gui_hud STATIC ${GUI_HUD_SOURCES} ${GUI_HUD_HEADERS})
 target_check_style(gui_hud)

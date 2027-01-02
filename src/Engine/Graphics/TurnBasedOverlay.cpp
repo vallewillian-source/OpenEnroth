@@ -78,6 +78,17 @@ void TurnBasedOverlay::draw() {
     render->DrawQuad2D(currentIcon(), {394, 288});
 }
 
+void TurnBasedOverlay::drawOver(const Recti &anchor) {
+    if (_state == TURN_BASED_OVERLAY_NONE || anchor.isEmpty())
+        return;
+
+    const std::shared_ptr<GraphicsImage> &icon = currentIcon();
+    if (!icon)
+        return;
+
+    render->DrawQuad2D(icon, anchor.center() - icon->size() / 2);
+}
+
 const std::shared_ptr<GraphicsImage> &TurnBasedOverlay::currentIcon() const {
     switch (_state) {
     default:

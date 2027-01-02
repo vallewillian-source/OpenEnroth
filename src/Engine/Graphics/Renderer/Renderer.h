@@ -188,6 +188,34 @@ class Renderer {
      */
     virtual void ClearHudLayers() = 0;
 
+    /**
+     * Redirects subsequent panel draws to the panels layer. Does nothing when the panels layer is not available.
+     */
+    virtual void BeginPanelLayer() = 0;
+
+    /**
+     * Restores interface layer drawing after BeginPanelLayer().
+     */
+    virtual void EndPanelLayer() = 0;
+
+    /**
+     * Draws a decoded image into the panels layer, in panels layer pixels.
+     *
+     * @param image                     Image to draw.
+     * @param srcRect                   Source rectangle in image pixels.
+     * @param dstRect                   Destination rectangle in panels layer pixels.
+     * @param tint                      Multiplicative color mask, white for no tint.
+     */
+    virtual void DrawPanelImage(const RgbaImage &image, const Recti &srcRect, const Recti &dstRect, Color tint) = 0;
+
+    /**
+     * Fills a rectangle of the panels layer with a solid color.
+     *
+     * @param rect                      Rectangle in panels layer pixels.
+     * @param color                     Fill color, alpha included.
+     */
+    virtual void FillPanelRect(const Recti &rect, Color color) = 0;
+
     virtual bool Reinitialize(bool firstInit = false) = 0;
     virtual bool ReloadShaders() = 0;
     virtual void DoRenderBillboards_D3D() = 0;
