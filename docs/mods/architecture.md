@@ -21,6 +21,7 @@ Utility  <-  Library  <-  Engine/ModHooks  <-  Engine
 - `engine_mod_hooks` in `src/Engine/ModHooks/CMakeLists.txt` is an interface target that depends only on `library_image`, `library_geometry` and `utility`.
 - `mods` in `src/Mods/CMakeLists.txt` depends on `utility`, `library_config`, `library_json`, `library_filesystem_interface`, `library_logger`, `engine_mod_hooks`, `mods_assetpacks` and `mods_models`. It does not depend on the engine target, so `src/Mods` compiles and is tested in `OpenEnroth_UnitTest` without the full engine.
 - `mods_models` in `src/Mods/Models/CMakeLists.txt` holds the restricted GLB reader and the package index for `models.json`. It depends on `library_json`, `library_filesystem_interface`, `library_logger`, `library_image` and `engine_mod_hooks`.
+- `mods_grounddetail` in `src/Mods/GroundDetail/CMakeLists.txt` holds the package index for `chao.json` and its PNG blobs. It depends on `library_json`, `library_filesystem_interface`, `library_logger`, `library_geometry` and `engine_mod_hooks`.
 - A future module that needs the engine, such as `VR`, can depend on it without creating a cycle between targets.
 
 ## Contracts
@@ -55,6 +56,7 @@ class ModSystem {
     const std::vector<ModPackage> &packages() const;
     BitmapOverride *bitmapOverride() const;    // Null when there is nothing to replace.
     StaticModelSource *staticModelSource() const; // Null when no package lists any model.
+    GroundDetailSource *groundDetailSource() const; // Null when no package provides ground detail.
 };
 ```
 
@@ -63,11 +65,12 @@ class ModSystem {
 1. `GameStarter::initialize()` creates `GameConfig` and then `ModSystem`. The `[mods]` section must be registered before `openenroth.ini` is read.
 2. `openenroth.ini` is read and the logger starts.
 3. `ModSystem::load(ufs)` keeps the file system pointer. When a module is enabled it reads and validates every package in `packages` and builds the file index. `AssetPacks` indexes `bitmaps/` and `Models` reads `models.json`, without decoding any PNG or model here.
-4. The engine is created. `GameStarter` installs the bitmap hook with `resources()->setBitmapOverride(...)` before `Engine::Initialize()`, installs the static model hook on the engine with `Engine::setStaticModelSource(...)` before `Engine::Initialize()`, and on the renderer with `render->setStaticModelSource(...)` after renderer initialization.
+4. The engine is created. `GameStarter` installs the bitmap hook with `resources()->setBitmapOverride(...)` before `Engine::Initialize()`, installs the static model hook on the engine with `Engine::setStaticModelSource(...)` before `Engine::Initialize()`, and on the renderer with `render->setStaticModelSource(...)` after renderer initialization. It installs the ground detail hook on the renderer with `render->setGroundDetailSource(...)` at the same point.
 5. When the game requests a texture, `ResourceManager::bitmap()` reads the original first, passes its lower-case name and size to the hook and uses the PNG if it fits. It then applies saturation and lightness.
 6. When an outdoor map initializes, `OutdoorLocation::Initialize()` asks `Engine::staticModelSource()` for the map models and builds `StaticModelCollision`, a 3D grid of the model triangles used by party collision and floor lookup. The parsed models and their PNG blobs are released once the grid is built.
-7. When the game draws an outdoor map, `OutdoorLocation::ExecDraw()` calls `render->DrawStaticModels()` after the buildings. `OpenGLStaticModels` asks `StaticModelSource::modelsForMap()` for the current map once, decodes the PNG images one at a time, uploads the mesh and textures with mipmaps and draws them. It releases the GPU resources when the map changes and when the shaders reload.
-8. On shutdown, the engine is destroyed before `ModSystem`, and `ModSystem` before the configuration and the file system.
+7. When the game draws an outdoor map, `OutdoorLocation::ExecDraw()` calls `render->DrawStaticModels()` after the buildings. `OpenGLStaticModels` asks `StaticModelSource::modelsForMap()` for the current map once, decodes the PNG images one at a time, uploads one mesh and one texture set per model file with mipmaps and draws every instance with its placement transform. It releases the GPU resources when the map changes and when the shaders reload.
+8. In `OpenGLRenderer::DrawOutdoorTerrain()` the renderer asks `GroundDetailSource::groundDetailForMap()` for the current map once, uploads the splat, gravel, material arrays and decal array, builds the projected decal mesh and draws the decals after the terrain. It releases them with the terrain buffers.
+9. On shutdown, the engine is destroyed before `ModSystem`, and `ModSystem` before the configuration and the file system.
 
 Step 5 reads the original first on purpose. It preserves the current behavior for missing textures and provides the expected size. `ResourceManager::bitmap()` asserts `replacement.size() == image.image.size()` after the hook returns a non-empty image. `AssetPackBitmaps` checks the size before returning and rejects mismatches with one warning.
 

@@ -33,6 +33,8 @@
 #include "Engine/Objects/Decoration.h"
 #include "Engine/Graphics/LightsStack.h"
 #include "Engine/Graphics/Outdoor.h"
+#include "Engine/ModHooks/GroundDetailSource.h"
+#include "Engine/Tables/MapTable.h"
 #include "Engine/Graphics/Indoor.h"
 #include "Engine/Graphics/ParticleEngine.h"
 #include "Engine/Tables/TextureFrameTable.h"
@@ -54,6 +56,7 @@
 #include "Library/Geometry/Size.h"
 #include "Library/Geometry/Vec.h"
 #include "Library/Image/ImageFunctions.h"
+#include "Library/Image/Png.h"
 
 #include "Utility/Exception.h"
 #include "Utility/String/Format.h"
@@ -1448,6 +1451,312 @@ static std::vector<float> computeShoreDistance(int cells, const std::vector<uint
     return dist;
 }
 
+static GLuint uploadGround2D(const RgbaImage &image, GLenum wrap, bool mipmaps) {
+    GLuint texture = 0;
+    glGenTextures(1, &texture);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, image.width(), image.height(), 0, GL_RGBA, GL_UNSIGNED_BYTE, image.pixels().data());
+    if (mipmaps)
+        glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, mipmaps ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return texture;
+}
+
+void OpenGLRenderer::releaseGroundDetail() {
+    if (_ground.splat)
+        glDeleteTextures(1, &_ground.splat);
+    if (_ground.gravel)
+        glDeleteTextures(1, &_ground.gravel);
+    if (_ground.albedo)
+        glDeleteTextures(1, &_ground.albedo);
+    if (_ground.normal)
+        glDeleteTextures(1, &_ground.normal);
+    if (_ground.decals)
+        glDeleteTextures(1, &_ground.decals);
+    _ground = GroundTextures();
+    _groundLoadedMap.clear();
+    _groundDecalBuffer.reset();
+    _groundDecalVertexCount = 0;
+}
+
+void OpenGLRenderer::loadGroundDetail(std::string_view mapFileName) {
+    if (!groundDetailSource)
+        return;
+
+    const GroundDetail *detail = nullptr;
+    try {
+        detail = groundDetailSource->groundDetailForMap(mapFileName);
+    } catch (const std::exception &e) {
+        MM_WARNING("Failed to load ground detail for map '{}': {}.", mapFileName, e.what());
+        return;
+    }
+    if (!detail || detail->materials.size() != 5)
+        return;
+
+    try {
+        RgbaImage splatImage = png::decode(detail->splatRgbaPng);
+        RgbaImage gravelImage = png::decode(detail->gravelPng);
+        if (splatImage.size() != Sizei(detail->splatWidth, detail->splatHeight)) {
+            MM_WARNING("Ground detail splat PNG has size {}x{}, expected {}x{}. Using classic terrain.",
+                       splatImage.width(), splatImage.height(), detail->splatWidth, detail->splatHeight);
+            return;
+        }
+        _ground.splat = uploadGround2D(splatImage, GL_CLAMP_TO_EDGE, true);
+        _ground.gravel = uploadGround2D(gravelImage, GL_CLAMP_TO_EDGE, true);
+
+        const int materialCount = 5;
+        std::vector<RgbaImage> albedos;
+        std::vector<RgbaImage> normals;
+        std::vector<RgbaImage> roughness;
+        albedos.reserve(materialCount);
+        normals.reserve(materialCount);
+        roughness.reserve(materialCount);
+        for (int i = 0; i < materialCount; i++) {
+            albedos.push_back(png::decode(detail->materials[i].albedoPng));
+            normals.push_back(png::decode(detail->materials[i].normalPng));
+            roughness.push_back(png::decode(detail->materials[i].roughnessPng));
+        }
+        const Sizei materialSize = albedos[0].size();
+        for (int i = 0; i < materialCount; i++) {
+            if (albedos[i].size() != materialSize || normals[i].size() != materialSize || roughness[i].size() != materialSize) {
+                MM_WARNING("Ground detail material '{}' has mismatched PNG sizes. Using classic terrain.", detail->materials[i].name);
+                releaseGroundDetail();
+                return;
+            }
+            _ground.tileUnits[i] = detail->materials[i].tileMeters * 100.0f;
+        }
+
+        const size_t layerPixels = static_cast<size_t>(materialSize.w) * materialSize.h;
+        std::vector<Color> albedoLayers(layerPixels * materialCount);
+        std::vector<Color> normalLayers(layerPixels * materialCount);
+        for (int i = 0; i < materialCount; i++) {
+            for (int y = 0; y < materialSize.h; y++) {
+                const int srcY = materialSize.h - 1 - y;
+                const std::span<const Color> albLine = albedos[i][srcY];
+                const std::span<const Color> nrmLine = normals[i][srcY];
+                const std::span<const Color> roughLine = roughness[i][srcY];
+                Color *dstAlb = albedoLayers.data() + layerPixels * i + static_cast<size_t>(y) * materialSize.w;
+                Color *dstNrm = normalLayers.data() + layerPixels * i + static_cast<size_t>(y) * materialSize.w;
+                for (int x = 0; x < materialSize.w; x++) {
+                    dstAlb[x] = Color(albLine[x].r, albLine[x].g, albLine[x].b, roughLine[x].r);
+                    dstNrm[x] = Color(nrmLine[x].r, nrmLine[x].g, nrmLine[x].b, 255);
+                }
+            }
+        }
+
+        glGenTextures(1, &_ground.albedo);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, _ground.albedo);
+        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, materialSize.w, materialSize.h, materialCount, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        for (int i = 0; i < materialCount; i++)
+            glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, i, materialSize.w, materialSize.h, 1, GL_RGBA, GL_UNSIGNED_BYTE,
+                            albedoLayers.data() + layerPixels * i);
+        glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
+
+        glGenTextures(1, &_ground.normal);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, _ground.normal);
+        glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, materialSize.w, materialSize.h, materialCount, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        for (int i = 0; i < materialCount; i++)
+            glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, i, materialSize.w, materialSize.h, 1, GL_RGBA, GL_UNSIGNED_BYTE,
+                            normalLayers.data() + layerPixels * i);
+        glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_REPEAT);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+
+        // Decal layers and projected decal mesh.
+        std::array<int, 4> layerIndex = {-1, -1, -1, -1};
+        std::array<const GroundDecalLayerDef *, 4> layerDefs = {};
+        std::vector<RgbaImage> decalImages;
+        for (const GroundDecalLayerDef &layer : detail->decals) {
+            if (layer.layer < 0 || layer.layer > 3 || layerIndex[layer.layer] >= 0)
+                continue;
+            decalImages.push_back(png::decode(layer.png));
+            layerIndex[layer.layer] = static_cast<int>(decalImages.size()) - 1;
+            layerDefs[layer.layer] = &layer;
+        }
+        if (!decalImages.empty()) {
+            const Sizei decalSize = decalImages[0].size();
+            bool decalSizesOk = true;
+            for (const RgbaImage &image : decalImages) {
+                if (image.size() != decalSize) {
+                    decalSizesOk = false;
+                    break;
+                }
+            }
+            if (decalSizesOk) {
+                const int layerCount = static_cast<int>(decalImages.size());
+                const size_t decalPixels = static_cast<size_t>(decalSize.w) * decalSize.h;
+                std::vector<Color> decalLayers(decalPixels * layerCount);
+                for (int i = 0; i < layerCount; i++) {
+                    for (int y = 0; y < decalSize.h; y++) {
+                        const std::span<const Color> line = decalImages[i][decalSize.h - 1 - y];
+                        std::copy(line.begin(), line.end(), decalLayers.begin() + decalPixels * i + static_cast<size_t>(y) * decalSize.w);
+                    }
+                }
+                glGenTextures(1, &_ground.decals);
+                glBindTexture(GL_TEXTURE_2D_ARRAY, _ground.decals);
+                glTexImage3D(GL_TEXTURE_2D_ARRAY, 0, GL_RGBA8, decalSize.w, decalSize.h, layerCount, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+                for (int i = 0; i < layerCount; i++)
+                    glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, 0, 0, i, decalSize.w, decalSize.h, 1, GL_RGBA, GL_UNSIGNED_BYTE,
+                                    decalLayers.data() + decalPixels * i);
+                glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+                glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+                _ground.decalLayerCount = layerCount;
+
+                if (pOutdoor) {
+                    const int cells = pOutdoor->pTerrain.cellCount();
+                    std::vector<GroundDecalVertex> decalVertices;
+                    for (const GroundDecalPlacement &placement : detail->placements) {
+                        if (placement.layer < 0 || placement.layer > 3)
+                            continue;
+                        int texLayer = layerIndex[placement.layer];
+                        if (texLayer < 0)
+                            continue;
+                        const GroundDecalLayerDef &layerDef = *layerDefs[placement.layer];
+                        const float width = layerDef.widthMeters * 100.0f * placement.scale;
+                        const float height = layerDef.heightMeters * 100.0f * placement.scale;
+                        if (width <= 0.0f || height <= 0.0f || placement.opacity <= 0.0f)
+                            continue;
+                        const Pointi centerGrid = worldToGrid(Vec3f(placement.position.x, placement.position.y, 0.0f));
+                        if (centerGrid.x < 0 || centerGrid.x >= cells || centerGrid.y < 0 || centerGrid.y >= cells)
+                            continue;
+                        if (pOutdoor->pTerrain.isWaterOrShoreByGrid(centerGrid))
+                            continue;
+
+                        const float headingRad = placement.rotationDeg * static_cast<float>(M_PI) / 180.0f;
+                        const float fx = std::cos(headingRad);
+                        const float fy = std::sin(headingRad);
+                        const float rx = std::sin(headingRad);
+                        const float ry = -std::cos(headingRad);
+                        const int segX = std::max(2, static_cast<int>(std::ceil(width / 55.0f)));
+                        const int segY = std::max(2, static_cast<int>(std::ceil(height / 55.0f)));
+                        const int stride = segX + 1;
+                        std::vector<GroundDecalVertex> grid(static_cast<size_t>(stride) * (segY + 1));
+                        bool inside = true;
+                        for (int j = 0; j <= segY && inside; j++) {
+                            const float v = static_cast<float>(j) / segY;
+                            for (int i = 0; i <= segX; i++) {
+                                const float u = static_cast<float>(i) / segX;
+                                const float lx = (u - 0.5f) * width;
+                                const float ly = (v - 0.5f) * height;
+                                const float wx = placement.position.x + rx * lx + fx * ly;
+                                const float wy = placement.position.y + ry * lx + fy * ly;
+                                const Pointi gridPos = worldToGrid(Vec3f(wx, wy, 0.0f));
+                                if (gridPos.x < 0 || gridPos.x >= cells || gridPos.y < 0 || gridPos.y >= cells) {
+                                    inside = false;
+                                    break;
+                                }
+                                const float z = pOutdoor->pTerrain.heightByPos(Vec3f(wx, wy, 0.0f)) + 1.2f;
+                                const float eps = 48.0f;
+                                const float zxp = pOutdoor->pTerrain.heightByPos(Vec3f(wx + eps, wy, 0.0f));
+                                const float zxm = pOutdoor->pTerrain.heightByPos(Vec3f(wx - eps, wy, 0.0f));
+                                const float zyp = pOutdoor->pTerrain.heightByPos(Vec3f(wx, wy + eps, 0.0f));
+                                const float zym = pOutdoor->pTerrain.heightByPos(Vec3f(wx, wy - eps, 0.0f));
+                                Vec3f normal(-(zxp - zxm) / (2.0f * eps), -(zyp - zym) / (2.0f * eps), 1.0f);
+                                normal = normal / normal.length();
+                                GroundDecalVertex &vertex = grid[i + j * stride];
+                                vertex.pos = Vec3f(wx, wy, z);
+                                vertex.normal = normal;
+                                vertex.texuv = Vec2f(u, v);
+                                vertex.layer = static_cast<float>(texLayer);
+                                vertex.opacity = placement.opacity;
+                            }
+                        }
+                        if (!inside)
+                            continue;
+                        for (int j = 0; j < segY; j++) {
+                            for (int i = 0; i < segX; i++) {
+                                const GroundDecalVertex &a = grid[i + j * stride];
+                                const GroundDecalVertex &b = grid[(i + 1) + j * stride];
+                                const GroundDecalVertex &c = grid[(i + 1) + (j + 1) * stride];
+                                const GroundDecalVertex &d = grid[i + (j + 1) * stride];
+                                decalVertices.push_back(a);
+                                decalVertices.push_back(b);
+                                decalVertices.push_back(c);
+                                decalVertices.push_back(a);
+                                decalVertices.push_back(c);
+                                decalVertices.push_back(d);
+                            }
+                        }
+                    }
+                    if (!decalVertices.empty()) {
+                        _groundDecalBuffer.reset(GL_STATIC_DRAW, &GroundDecalVertex::pos, &GroundDecalVertex::normal,
+                                                 &GroundDecalVertex::texuv, &GroundDecalVertex::layer, &GroundDecalVertex::opacity);
+                        _groundDecalBuffer.update(decalVertices);
+                        _groundDecalVertexCount = static_cast<GLsizei>(decalVertices.size());
+                    }
+                }
+            }
+        }
+
+        _ground.origin = detail->origin;
+        _ground.size = detail->size;
+        _ground.cellUnits = detail->cellMeters * 100.0f;
+        _ground.valid = true;
+        MM_INFO("Ground detail loaded for '{}': {} materials, {} decal placements, {} decal vertices.",
+                mapFileName, detail->materials.size(), detail->placements.size(), _groundDecalVertexCount);
+    } catch (const std::exception &e) {
+        MM_WARNING("Failed to load ground detail for map '{}': {}. Using classic terrain.", mapFileName, e.what());
+        releaseGroundDetail();
+    }
+}
+
+void OpenGLRenderer::drawGroundDecals(const TerrainUniforms &terrainUniforms) {
+    if (!_ground.valid || !_ground.decals || _groundDecalVertexCount <= 0)
+        return;
+
+    GroundDecalUniforms uniforms;
+    uniforms.projection = terrainUniforms.projection;
+    uniforms.view = terrainUniforms.view;
+    uniforms.cameraPos = terrainUniforms.cameraPos;
+    uniforms.fog = terrainUniforms.fog;
+    uniforms.gamma = terrainUniforms.gamma;
+    uniforms.sun = terrainUniforms.sun;
+    uniforms.pointLights = terrainUniforms.pointLights;
+    uniforms.numPointLights = terrainUniforms.numPointLights;
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(-2.0f, -2.0f);
+    glDisable(GL_CULL_FACE);
+
+    glActiveTexture(GL_TEXTURE0 + uniforms.decalArray);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, _ground.decals);
+
+    grounddecalshader.use();
+    uniforms.submit(grounddecalshader);
+    _groundDecalBuffer.bind();
+    glDrawArrays(GL_TRIANGLES, 0, _groundDecalVertexCount);
+    drawcalls++;
+    OpenGLVertexBuffer<GroundDecalVertex>::unbind();
+    grounddecalshader.unuse();
+
+    glActiveTexture(GL_TEXTURE0 + uniforms.decalArray);
+    glBindTexture(GL_TEXTURE_2D_ARRAY, 0);
+    glActiveTexture(GL_TEXTURE0);
+    glDisable(GL_POLYGON_OFFSET_FILL);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+    glEnable(GL_CULL_FACE);
+}
+
 void OpenGLRenderer::DrawOutdoorTerrain() {
     // shader version
     // draws entire terrain in one go at the moment
@@ -1465,6 +1774,16 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
 
     int cells = pOutdoor->pTerrain.cellCount();
     int verts = cells + 1;
+
+    std::string currentMapName;
+    if (engine && pMapTable && engine->_currentLoadedMapId != MAP_INVALID)
+        currentMapName = pMapTable->pInfos[engine->_currentLoadedMapId].fileName;
+    if (currentMapName != _groundLoadedMap) {
+        releaseGroundDetail();
+        _groundLoadedMap = currentMapName;
+        if (groundDetailSource && !currentMapName.empty())
+            loadGroundDetail(currentMapName);
+    }
 
     // TODO(pskelton): move this to map loading
     // generate array and populate data
@@ -1744,6 +2063,17 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
         }
     }
 
+    if (_ground.valid) {
+        glActiveTexture(GL_TEXTURE0 + 8);
+        glBindTexture(GL_TEXTURE_2D, _ground.splat);
+        glActiveTexture(GL_TEXTURE0 + 9);
+        glBindTexture(GL_TEXTURE_2D, _ground.gravel);
+        glActiveTexture(GL_TEXTURE0 + 10);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, _ground.albedo);
+        glActiveTexture(GL_TEXTURE0 + 11);
+        glBindTexture(GL_TEXTURE_2D_ARRAY, _ground.normal);
+    }
+
     // load terrain verts
     _terrainOpaqueBuffer.bind();
 
@@ -1758,6 +2088,13 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
     uniforms.fog = fog;
     uniforms.gamma = gamma;
     uniforms.waterTime = animTimer->time().realtimeSecondsFloat();
+    uniforms.groundEnabled = _ground.valid ? 1 : 0;
+    if (_ground.valid) {
+        uniforms.groundOrigin = _ground.origin;
+        uniforms.groundSize = _ground.size;
+        uniforms.groundCell = _ground.cellUnits;
+        uniforms.groundTileUnits = _ground.tileUnits;
+    }
 
     // sun lighting stuff
     float ambient = pParty->uCurrentMinute + pParty->uCurrentHour * 60.0; // 0 - > 1439
@@ -1885,6 +2222,7 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
 
     // unload
     terrainshader.unuse();
+    drawGroundDecals(uniforms);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, 0);
 
@@ -4568,7 +4906,8 @@ bool OpenGLRenderer::ReloadShaders() {
         {&vegetationshader, "glvegetationshader", "Vegetation"},
         {&decalshader,      "gldecalshader",    "Decals"},
         {&forcepershader,   "glforcepershader", "Forced perspective"},
-        {&_staticModels.shader(), "glmodel",    "Static models"}
+        {&_staticModels.shader(), "glmodel",    "Static models"},
+        {&grounddecalshader, "glgrounddecal", "Ground decals"}
     };
 
     SubFileSystem shadersFs("shaders", dfs);
@@ -4612,6 +4951,7 @@ void OpenGLRenderer::ReleaseTerrain() {
 
     terraintexmap.clear();
     _terrainVertices.clear();
+    releaseGroundDetail();
 
     for (int i = 0; i < 8; i++) {
         glDeleteTextures(1, &terraintextures[i]);

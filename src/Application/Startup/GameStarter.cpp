@@ -181,6 +181,7 @@ void GameStarter::initialize() {
     ::render = _renderer.get();
     _renderer->Initialize();
     _renderer->setStaticModelSource(_modSystem->staticModelSource());
+    _renderer->setGroundDetailSource(_modSystem->groundDetailSource());
 
     // Init overlays.
     _overlaySystem = std::make_unique<OverlaySystem>(*_renderer, *_application); // Inits the renderer's ImGui backend, so the renderer must be initialized.

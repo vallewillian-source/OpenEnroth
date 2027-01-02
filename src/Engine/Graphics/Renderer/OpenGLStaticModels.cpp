@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <exception>
+#include <limits>
+
+#include <glm/gtc/matrix_transform.hpp>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -47,6 +50,21 @@ static GLuint uploadTexture(const Blob &pngData, std::string_view modelPath, std
                    modelPath, materialName, kind, e.what());
         return uploadTextureImage(RgbaImage::solid(fallbackColor, 1, 1));
     }
+}
+
+static Vec3f transformModelPosition(Vec3f position, float heading, float scale, const Vec3f &translation) {
+    position = position * scale;
+    float angle = (heading - 90.0f) * static_cast<float>(M_PI) / 180.0f;
+    float c = std::cos(angle);
+    float s = std::sin(angle);
+    return Vec3f(position.x * c - position.y * s, position.x * s + position.y * c, position.z) + translation;
+}
+
+static glm::mat4 modelMatrix(const Vec3f &position, float heading, float scale) {
+    float angle = (heading - 90.0f) * static_cast<float>(M_PI) / 180.0f;
+    return glm::translate(glm::mat4(1.0f), glm::vec3(position.x, position.y, position.z)) *
+           glm::rotate(glm::mat4(1.0f), angle, glm::vec3(0.0f, 0.0f, 1.0f)) *
+           glm::scale(glm::mat4(1.0f), glm::vec3(scale, scale, scale));
 }
 
 static bool isModelVisible(const Vec3f &min, const Vec3f &max) {
@@ -105,7 +123,7 @@ void OpenGLStaticModels::draw(StaticModelSource *source, const glm::mat4 &projec
         loadMap(source, mapFileName);
     }
 
-    if (_models.empty())
+    if (_instances.empty())
         return;
 
     glEnable(GL_DEPTH_TEST);
@@ -129,13 +147,18 @@ void OpenGLStaticModels::draw(StaticModelSource *source, const glm::mat4 &projec
     glUniform1i(_shader.uniformLocation("colorMap"), 0);
     glUniform1i(_shader.uniformLocation("normalMap"), 1);
     glUniform1i(_shader.uniformLocation("roughnessMap"), 2);
+    GLint modelLocation = _shader.uniformLocation("model");
 
-    for (const Model &model : _models) {
-        if (!isModelVisible(model.boundsMin, model.boundsMax))
+    for (const Instance &instance : _instances) {
+        if (!isModelVisible(instance.boundsMin, instance.boundsMax))
             continue;
 
-        for (const Batch &batch : model.batches) {
-            const MaterialTextures &textures = model.materials[batch.material];
+        const Mesh &mesh = _meshes[instance.mesh];
+        glm::mat4 transform = modelMatrix(instance.position, instance.heading, instance.scale);
+        glUniformMatrix4fv(modelLocation, 1, GL_FALSE, &transform[0][0]);
+
+        for (const Batch &batch : mesh.batches) {
+            const MaterialTextures &textures = mesh.materials[batch.material];
             glActiveTexture(GL_TEXTURE0);
             glBindTexture(GL_TEXTURE_2D, textures.color);
             glActiveTexture(GL_TEXTURE1);
@@ -167,41 +190,63 @@ void OpenGLStaticModels::loadMap(StaticModelSource *source, std::string_view map
     }
 
     for (StaticModel &model : models) {
-        Model loaded;
-        loaded.boundsMin = model.boundsMin;
-        loaded.boundsMax = model.boundsMax;
+        int meshIndex = -1;
+        auto cached = _meshByPath.find(model.path);
+        if (cached != _meshByPath.end()) {
+            meshIndex = cached->second;
+        } else {
+            Mesh mesh;
+            const int materialCount = static_cast<int>(model.materials.size());
+            for (const StaticModelBatch &batch : model.batches) {
+                if (batch.vertices.empty() || batch.material < 0 || batch.material >= materialCount)
+                    continue;
 
-        const int materialCount = static_cast<int>(model.materials.size());
-        for (const StaticModelBatch &batch : model.batches) {
-            if (batch.vertices.empty() || batch.material < 0 || batch.material >= materialCount)
+                Batch gpuBatch;
+                gpuBatch.material = batch.material;
+                gpuBatch.vertexCount = static_cast<int>(batch.vertices.size());
+                gpuBatch.buffer.reset(GL_STATIC_DRAW,
+                                      &StaticModelVertex::position, &StaticModelVertex::normal, &StaticModelVertex::texcoord);
+                gpuBatch.buffer.update(batch.vertices);
+                mesh.batches.push_back(std::move(gpuBatch));
+            }
+            if (mesh.batches.empty())
                 continue;
 
-            Batch gpuBatch;
-            gpuBatch.material = batch.material;
-            gpuBatch.vertexCount = static_cast<int>(batch.vertices.size());
-            gpuBatch.buffer.reset(GL_STATIC_DRAW,
-                                  &StaticModelVertex::position, &StaticModelVertex::normal, &StaticModelVertex::texcoord);
-            gpuBatch.buffer.update(batch.vertices);
-            loaded.batches.push_back(std::move(gpuBatch));
-        }
-        if (loaded.batches.empty())
-            continue;
+            for (const StaticModelMaterial &material : model.materials) {
+                MaterialTextures textures;
+                textures.color = uploadTexture(material.colorPng, model.path, material.name, "color", Color(255, 255, 255));
+                textures.normal = uploadTexture(material.normalPng, model.path, material.name, "normal", Color(128, 128, 255));
+                textures.roughness = uploadTexture(material.roughnessPng, model.path, material.name, "roughness", Color(128, 128, 128));
+                mesh.materials.push_back(textures);
+            }
 
-        for (const StaticModelMaterial &material : model.materials) {
-            MaterialTextures textures;
-            textures.color = uploadTexture(material.colorPng, model.path, material.name, "color", Color(255, 255, 255));
-            textures.normal = uploadTexture(material.normalPng, model.path, material.name, "normal", Color(128, 128, 255));
-            textures.roughness = uploadTexture(material.roughnessPng, model.path, material.name, "roughness", Color(128, 128, 128));
-            loaded.materials.push_back(textures);
+            meshIndex = static_cast<int>(_meshes.size());
+            _meshes.push_back(std::move(mesh));
+            _meshByPath.emplace(model.path, meshIndex);
         }
 
-        _models.push_back(std::move(loaded));
+        Instance instance;
+        instance.mesh = meshIndex;
+        instance.position = model.position;
+        instance.heading = model.heading;
+        instance.scale = model.scale;
+        instance.boundsMin = Vec3f(std::numeric_limits<float>::max(), std::numeric_limits<float>::max(), std::numeric_limits<float>::max());
+        instance.boundsMax = Vec3f(std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest());
+        for (int corner = 0; corner < 8; corner++) {
+            Vec3f local((corner & 1) ? model.boundsMax.x : model.boundsMin.x,
+                        (corner & 2) ? model.boundsMax.y : model.boundsMin.y,
+                        (corner & 4) ? model.boundsMax.z : model.boundsMin.z);
+            Vec3f world = transformModelPosition(local, model.heading, model.scale, model.position);
+            instance.boundsMin = Vec3f(std::min(instance.boundsMin.x, world.x), std::min(instance.boundsMin.y, world.y), std::min(instance.boundsMin.z, world.z));
+            instance.boundsMax = Vec3f(std::max(instance.boundsMax.x, world.x), std::max(instance.boundsMax.y, world.y), std::max(instance.boundsMax.z, world.z));
+        }
+        _instances.push_back(instance);
     }
 }
 
 void OpenGLStaticModels::releaseModels() {
-    for (Model &model : _models) {
-        for (MaterialTextures &textures : model.materials) {
+    for (Mesh &mesh : _meshes) {
+        for (MaterialTextures &textures : mesh.materials) {
             if (textures.color)
                 glDeleteTextures(1, &textures.color);
             if (textures.normal)
@@ -209,7 +254,9 @@ void OpenGLStaticModels::releaseModels() {
             if (textures.roughness)
                 glDeleteTextures(1, &textures.roughness);
         }
-        model.batches.clear();
+        mesh.batches.clear();
     }
-    _models.clear();
+    _meshes.clear();
+    _meshByPath.clear();
+    _instances.clear();
 }

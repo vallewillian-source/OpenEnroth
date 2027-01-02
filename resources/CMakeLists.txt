@@ -52,6 +52,8 @@ set(RESOURCE_SOURCES
         shaders/gldecalshader.vert
         shaders/glforcepershader.frag
         shaders/glforcepershader.vert
+        shaders/glgrounddecal.frag
+        shaders/glgrounddecal.vert
         shaders/gllinesshader.frag
         shaders/gllinesshader.vert
         shaders/glmodel.frag

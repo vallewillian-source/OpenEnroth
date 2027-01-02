@@ -40,9 +40,9 @@ Contract:
 
 - `modelsForMap(mapFileName)` receives the map table file name, such as `out01.odm`. The collision index asks for the models when an outdoor map initializes, and the renderer asks for them on the first draw of a map.
 - Returned models are already in engine world coordinates: Z up, +X east, +Y north. glTF (x, y, z) becomes (x, -z, y), then scaled, rotated by heading (0 east, 90 north) and translated by position.
-- Each batch is a triangle list for one material. Materials carry PNG images for color, normal and roughness.
-- The renderer uploads the mesh and the textures once per map entry, with mipmaps, decoding one PNG at a time and freeing the decoded pixels before the next image. GPU resources are released when the map changes and when the shaders reload.
-- Collision copies the triangle positions of every batch into a uniform 3D grid and releases the parsed models and texture blobs. Both sides of every triangle are solid. The party body cannot pass through walls, roofs and other obstacles, and turns to slide along them. Triangles fully within 60 cm above the party's feet count as low steps and do not block. Up-facing surfaces flatter than about 26 degrees within that height act as walkable floors and are followed by `ODM_GetFloorLevel()`.
+- Each batch is a triangle list for one material. Materials carry PNG images for color, normal and roughness. Vertex positions and bounds are in model space: glTF (x, y, z) becomes (x, -z, y), then the engine applies `scale`, rotation around Z by `heading - 90` degrees and translation by `position`. Each model also carries `solid`, true unless the `models.json` entry says `"solid": false`.
+- The renderer uploads one mesh and one texture set per unique model file, with mipmaps, decoding one PNG at a time and freeing the decoded pixels before the next image, and draws every instance with its placement transform. GPU resources are released when the map changes and when the shaders reload.
+- Collision copies the world-space triangle positions of every solid model into a uniform 3D grid and releases the parsed models and texture blobs. Both sides of every triangle are solid. The party body cannot pass through walls, roofs and other obstacles, and turns to slide along them. Triangles fully within 60 cm above the party's feet count as low steps and do not block. Up-facing surfaces flatter than about 26 degrees within that height act as walkable floors and are followed by `ODM_GetFloorLevel()`.
 - The pointer is null when `static_models` is off or no package lists any model. With a null pointer nothing is drawn, `StaticModelCollision` stays empty and collision is unchanged.
 - Missing or invalid `models.json` or `.glb` files produce a warning and are skipped. The game keeps running.
 - Before drawing, the model bounds are tested against the camera frustum and the near and far clip distances. Back faces are culled and depth testing is enabled. The shader uses the same sun, fog and gamma as the outdoor buildings.
@@ -109,6 +109,26 @@ Contract:
 - A missing, unreadable, wrong-format or wrong-size frame logs one warning per piece and returns an empty image. `HudPainter` draws a plain shape with the art direction palette and the game keeps running.
 - `hud_skin` on reads the listed packages even when `asset_packs`, `static_models` and `campaign_1567` are off. The HUD never asks for the campaign profile.
 - With `hud_skin` off, `ModSystem::hudSkinSource()` is null and `hud` folders are not read.
+
+## GroundDetailSource: splatted ground and ground decals
+
+| Item | Value |
+|---|---|
+| Interface | `src/Engine/ModHooks/GroundDetailSource.h`, `GroundDetailSource::groundDetailForMap()` |
+| Engine call site | `OpenGLRenderer::DrawOutdoorTerrain()` in `src/Engine/Graphics/Renderer/OpenGLRenderer.cpp` |
+| Owner | Engine graphics renderer |
+| Implementation | `GroundDetailPackages` in `src/Mods/GroundDetail/GroundDetailPackages.cpp`, created by `ModSystem` |
+| Installed by | `GameStarter::initialize()` in `src/Application/Startup/GameStarter.cpp`, through `Renderer::setGroundDetailSource()` after renderer initialization |
+| Config | `[mods] ground_detail` in `src/Mods/ModConfig.h`, false by default |
+| Tests | None yet. |
+
+Contract:
+
+- `groundDetailForMap(mapFileName)` returns the `GroundDetail` of the map, or null when no package provides one. Invalid files log one warning and the classic terrain keeps working.
+- The detail carries the splat rectangle in engine world units and its resolution, the RGBA PNG of materials 0 to 3, the grayscale PNG of material 4, five PBR material sets with their `tile_m`, four decal PNG layers with world sizes and the decal placements in engine world coordinates.
+- The renderer uploads the two splat maps as 2D textures, packs the five materials into two texture arrays (albedo RGB with roughness in alpha, and normal) and the decals into one texture array, then builds one static mesh of terrain-projected decal quads. Resources are released when the terrain is released.
+- Inside the splat rectangle, dry fragments with a weight sum above 0.03 sample the five materials with world UVs, per-cell hash rotation and mirroring with cross-faded borders, a second macro scale, slow color and moisture variation and low frequency luminance noise, perturb the terrain normal with the material normal and add a roughness-driven sun glint. Outside the rectangle, at water cells, at shore pixels with alpha 0 and where the weights sum to zero, the classic path is unchanged.
+- Decals are drawn after the terrain with straight alpha blending, depth writes off, polygon offset and per-vertex terrain normals, so they follow the relief and keep the blood decals path untouched.
 
 ## Adding a hook
 

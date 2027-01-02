@@ -15,13 +15,22 @@ A mod package is a folder under `~/.openenroth/mods/<id>/` with a `mod.json` man
 ~/.openenroth/mods/1567-ui/
   mod.json
   hud/ui_bib_painel.png
+~/.openenroth/mods/chao-1618/
+  mod.json
+  chao.json
+  splat.png
+  ground/terra-batida-albedo.png
+  models.json
+  models/pedras-soltas-a.glb
 ```
 
 `bitmaps/` is read by the `AssetPacks` module. A PNG in `bitmaps/` replaces the entry with the same name in `bitmaps.lod`, ignoring case and the `.png` suffix. The PNG must have the same width and height as the original.
 
-`models/` is read by the `Models` module, which also needs a `models.json` file at the package root. Model files stay in `models/`. The module draws the models on outdoor maps and makes their triangles solid for party movement and floor checks, in the same world transform described below. The GLB parser accepts one embedded buffer, triangle primitives with `POSITION`, `NORMAL`, `TEXCOORD_0` and indices, scene nodes with translation and rotation only, materials with base color, normal and metallic-roughness PNG images, and no extensions.
+`models/` is read by the `Models` module, which also needs a `models.json` file at the package root. Model files stay in `models/`. The module draws the models on outdoor maps and makes their triangles solid for party movement and floor checks unless the entry sets `"solid": false`, in the same world transform described below. Meshes and textures are uploaded once per model file and shared by all of its instances. The GLB parser accepts one embedded buffer, triangle primitives with `POSITION`, `NORMAL`, `TEXCOORD_0` and indices, scene nodes with translation and rotation only, materials with base color, normal and metallic-roughness PNG images, and no extensions.
 
 `hud/` is read by the `HudSkin` module. It holds the 41 HUD panel frames listed in `src/Engine/ModHooks/HudSkinSource.h` (`hudPieceTable`), one PNG per state, with the file name and pixel size of the contract. Each file is an 8-bit RGBA PNG with straight alpha. `ui_comp_painel.png` and `ui_bib_painel.png` are 128x128 nine-slice frames with a 40 px margin. Unknown `.png` files in `hud/` produce a warning and are ignored. Frames are decoded on the first request.
+
+`ground/` holds the splat, material and decal PNG files referenced by a package `chao.json` of the `GroundDetail` module. The JSON also lists the splat rectangle, the five material layers, the decal layers and the decal placements. The module draws the splatted PBR ground and the ground decals inside the splat rectangle on the outdoor map, and leaves the classic per-cell terrain outside it. Files in `ground/` are only read through `chao.json`.
 
 Other folders, such as `sprites/` and `icons/`, produce a warning and are ignored. Sprites and icons need separate work because their pixels decide clicks.
 
@@ -31,7 +40,7 @@ A package lists its models in `models.json`:
 
 ```json
 {"models": [{"map": "out01.odm", "file": "models/caravela.glb",
-  "position": [19610, 2714, 0], "heading": 245, "scale": 100}]}
+  "position": [19610, 2714, 0], "heading": 245, "scale": 100, "solid": false}]}
 ```
 
 | Field | Rule |
@@ -41,6 +50,7 @@ A package lists its models in `models.json`:
 | `position` | Required. `[x, y, z]` in engine world units. 100 units equal one metre. |
 | `heading` | Required. Degrees, `0` points east and `90` points north. |
 | `scale` | Required. Engine units per glTF metre. Must be positive. |
+| `solid` | Optional boolean, default `true`. `false` draws the model without adding its triangles to party collision and floor checks. |
 | Unknown field | Logs a warning. The entry is still used. |
 
 In the `.glb`, Y is up and the bow points to `-Z`. The engine converts glTF (x, y, z) to (x, -z, y), then scales, rotates by `heading` and translates by `position`. A model entry that fails validation is skipped with a warning and the other entries still load.
@@ -79,12 +89,14 @@ Packages are enabled by `[mods]` in `openenroth.ini`:
 asset_packs = true
 static_models = true
 hud_skin = true
+ground_detail = true
 packages = example-texture, 1567-nau, 1567-ui
 ```
 
 - `asset_packs` enables the texture module. The default is `false`.
 - `static_models` enables the 3D models module, which draws the listed models and makes them solid for the party. The default is `false`.
 - `hud_skin` enables the HUD skin module. The default is `false`.
+- `ground_detail` enables the ground detail module, which draws splatted PBR ground and ground decals from `chao.json`. The default is `false`.
 - `packages` is a comma-separated list of package folder names in load order. **Only packages listed in `packages` are loaded.** A folder that exists under `~/.openenroth/mods/` but is not listed is ignored.
 - Each module reads packages only when its own option is `true`. A module set to `false` stays off even when `packages` lists package names. `hud_skin` on its own reads the listed packages, without another module enabled. With every module off, the `mods` folder is not read.
 - Entries are trimmed, empty entries are dropped and a repeated name keeps its first occurrence.

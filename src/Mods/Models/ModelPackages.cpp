@@ -17,7 +17,7 @@
 #include "GlbReader.h"
 
 static bool isKnownEntryField(std::string_view key) {
-    static constexpr std::string_view knownFields[] = {"map", "file", "position", "heading", "scale"};
+    static constexpr std::string_view knownFields[] = {"map", "file", "position", "heading", "scale", "solid"};
     for (std::string_view field : knownFields) {
         if (key == field)
             return true;
@@ -133,6 +133,14 @@ std::vector<ModelPackageEntry> parseModelEntries(std::string_view text, std::str
         if (!item.contains("scale") || !readNumber(item["scale"], &entry.placement.scale) || entry.placement.scale <= 0.0f) {
             MM_WARNING("Entry {} in models.json of mod package '{}' has no valid 'scale'. Skipping it.", entryNumber, package);
             continue;
+        }
+
+        if (item.contains("solid")) {
+            if (item["solid"].is_boolean()) {
+                entry.placement.solid = item["solid"].get<bool>();
+            } else {
+                MM_WARNING("Entry {} in models.json of mod package '{}' has a non-boolean 'solid'. Using true.", entryNumber, package);
+            }
         }
 
         result.push_back(std::move(entry));

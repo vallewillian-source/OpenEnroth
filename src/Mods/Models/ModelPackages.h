@@ -17,6 +17,7 @@ struct ModelPlacement {
     Vec3f position; // Engine world coordinates.
     float heading = 0.0f; // Degrees, 0 east and 90 north.
     float scale = 100.0f; // Engine units per glTF meter.
+    bool solid = true; // Whether the model blocks party movement and acts as floor.
 };
 
 /**

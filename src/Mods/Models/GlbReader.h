@@ -14,8 +14,9 @@
  *
  * Accepted: one embedded buffer, triangle primitives with POSITION, NORMAL, TEXCOORD_0 and indices, scene nodes with
  * translation and rotation only, materials with base color, normal and metallic-roughness PNG images, and no
- * extensions. Indices are expanded into triangle lists. Vertices are converted to engine coordinates: glTF
- * (x, y, z) becomes (x, -z, y), then scaled, rotated by heading and translated by position.
+ * extensions. Indices are expanded into triangle lists. Vertices are converted to engine model space: glTF
+ * (x, y, z) becomes (x, -z, y). The returned model keeps the placement in its position, heading, scale and solid
+ * fields, so the caller applies the world transform and all instances of a file can share one mesh.
  *
  * @param data                      GLB file contents.
  * @param placement                 Position, heading and scale of the model.

@@ -26,6 +26,14 @@ static bool containsXY(const StaticModelCollisionTriangle &tri, float x, float y
     return !(hasNeg && hasPos);
 }
 
+static Vec3f transformModelPosition(const StaticModel &model, Vec3f position) {
+    position = position * model.scale;
+    float angle = (model.heading - 90.0f) * static_cast<float>(M_PI) / 180.0f;
+    float c = std::cos(angle);
+    float s = std::sin(angle);
+    return Vec3f(position.x * c - position.y * s, position.x * s + position.y * c, position.z) + model.position;
+}
+
 int StaticModelCollision::cellCoord(float value) {
     return static_cast<int>(std::floor(value / gridCellSize));
 }
@@ -78,15 +86,17 @@ void StaticModelCollision::build(const std::vector<StaticModel> &models) {
     buckets.reserve(4096);
 
     for (const StaticModel &model : models) {
+        if (!model.solid)
+            continue;
         for (const StaticModelBatch &batch : model.batches) {
             if (batch.vertices.empty() || batch.material < 0 ||
                 batch.material >= static_cast<int>(model.materials.size()))
                 continue;
 
             for (size_t i = 0; i + 2 < batch.vertices.size(); i += 3) {
-                Vec3f a = batch.vertices[i].position;
-                Vec3f b = batch.vertices[i + 1].position;
-                Vec3f c = batch.vertices[i + 2].position;
+                Vec3f a = transformModelPosition(model, batch.vertices[i].position);
+                Vec3f b = transformModelPosition(model, batch.vertices[i + 1].position);
+                Vec3f c = transformModelPosition(model, batch.vertices[i + 2].position);
                 Vec3f faceNormal = cross(b - a, c - a);
                 float area2 = faceNormal.length();
                 if (area2 < 1e-6f)

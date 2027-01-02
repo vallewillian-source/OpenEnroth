@@ -228,6 +228,28 @@ class OpenGLRenderer : public BaseRenderer {
     GLsizei _terrainWaterVertexCount = 0;
     float _terrainWaterMinZ = 0.0f;
 
+    // ground detail: splatting, PBR material arrays and projected ground decals
+    OpenGLShader grounddecalshader;
+    struct GroundTextures {
+        GLuint splat = 0;
+        GLuint gravel = 0;
+        GLuint albedo = 0;
+        GLuint normal = 0;
+        GLuint decals = 0;
+        bool valid = false;
+        Vec2f origin;
+        Vec2f size;
+        float cellUnits = 640.0f;
+        std::array<float, 5> tileUnits = {400.0f, 400.0f, 400.0f, 400.0f, 300.0f};
+        int decalLayerCount = 0;
+    } _ground;
+    std::string _groundLoadedMap;
+    OpenGLVertexBuffer<GroundDecalVertex> _groundDecalBuffer;
+    GLsizei _groundDecalVertexCount = 0;
+    void loadGroundDetail(std::string_view mapFileName);
+    void releaseGroundDetail();
+    void drawGroundDecals(const TerrainUniforms &terrainUniforms);
+
     // canopy shell shader
     OpenGLVertexBuffer<OutdoorVegetation::CanopyVertex> _canopyBuffer;
     uint64_t _canopyRevision = 0;

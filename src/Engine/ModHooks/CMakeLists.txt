@@ -6,6 +6,7 @@ set(ENGINE_MOD_HOOKS_SOURCES
 set(ENGINE_MOD_HOOKS_HEADERS
         BitmapOverride.h
         CampaignRules.h
+        GroundDetailSource.h
         HudSkinSource.h
         StaticModelSource.h)
 

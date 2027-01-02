@@ -163,11 +163,6 @@ class GlbParser {
         : _data(data), _placement(placement), _sourcePath(sourcePath) {}
 
     StaticModel parse() {
-        // Heading 0 points east and 90 points north. The converted glTF bow points north, so heading 90 is rotation 0.
-        float angle = (_placement.heading - 90.0f) * static_cast<float>(M_PI) / 180.0f;
-        _headingCos = std::cos(angle);
-        _headingSin = std::sin(angle);
-
         readHeader();
         readJson();
         readBuffersAndViews();
@@ -208,9 +203,6 @@ class GlbParser {
     int _bufferLength = 0;
     Blob _binChunk;
     Json _root;
-
-    float _headingCos = 1.0f;
-    float _headingSin = 0.0f;
 
     std::vector<BufferView> _bufferViews;
     std::vector<ImageData> _images;
@@ -489,23 +481,17 @@ Blob GlbParser::imageBlob(int imageIndex, const char *kind) {
 
 Vec3f GlbParser::toWorldPosition(const NodeTransform &transform, const Vec3f &local) {
     Vec3f p = rotateByQuaternion(transform.rotation, local) + transform.translation;
-    Vec3f engine(p.x, -p.z, p.y);
-    float x = engine.x * _placement.scale;
-    float y = engine.y * _placement.scale;
-    float z = engine.z * _placement.scale;
-    Vec3f rotated(x * _headingCos - y * _headingSin, x * _headingSin + y * _headingCos, z);
-    return rotated + _placement.position;
+    return Vec3f(p.x, -p.z, p.y);
 }
 
 Vec3f GlbParser::toWorldNormal(const NodeTransform &transform, const Vec3f &local) {
     Vec3f n = rotateByQuaternion(transform.rotation, local);
     Vec3f engine(n.x, -n.z, n.y);
-    Vec3f rotated(engine.x * _headingCos - engine.y * _headingSin, engine.x * _headingSin + engine.y * _headingCos, engine.z);
-    float lengthSq = rotated.x * rotated.x + rotated.y * rotated.y + rotated.z * rotated.z;
+    float lengthSq = engine.x * engine.x + engine.y * engine.y + engine.z * engine.z;
     if (lengthSq < 1e-12f)
         throw Exception("model contains a zero-length normal");
     float invLength = 1.0f / std::sqrt(lengthSq);
-    return rotated * invLength;
+    return engine * invLength;
 }
 
 void GlbParser::readPrimitive(const Json &primitive, const NodeTransform &transform, std::string_view context,
@@ -655,6 +641,10 @@ StaticModel GlbParser::readScene() {
     model.path = std::string(_sourcePath);
     model.boundsMin = _boundsMin;
     model.boundsMax = _boundsMax;
+    model.position = _placement.position;
+    model.heading = _placement.heading;
+    model.scale = _placement.scale;
+    model.solid = _placement.solid;
 
     for (size_t materialIndex = 0; materialIndex < _materials.size(); materialIndex++) {
         if (perMaterial[materialIndex].empty())

@@ -118,6 +118,26 @@ void TerrainUniforms::submit(const OpenGLShader &shader) const {
     glUniform1f(shader.uniformLocation("waterTime"), waterTime);
     glUniform1i(shader.uniformLocation("textureArray1"), textureArray1);
     glUniform1i(shader.uniformLocation("textureArray2"), textureArray2);
+    glUniform1i(shader.uniformLocation("groundEnabled"), groundEnabled);
+    glUniform2f(shader.uniformLocation("groundOrigin"), groundOrigin.x, groundOrigin.y);
+    glUniform2f(shader.uniformLocation("groundSize"), groundSize.x, groundSize.y);
+    glUniform1f(shader.uniformLocation("groundCell"), groundCell);
+    glUniform1fv(shader.uniformLocation("groundTileUnits[0]"), static_cast<GLsizei>(groundTileUnits.size()), groundTileUnits.data());
+    glUniform1i(shader.uniformLocation("groundSplat"), groundSplat);
+    glUniform1i(shader.uniformLocation("groundGravel"), groundGravel);
+    glUniform1i(shader.uniformLocation("groundAlbedo"), groundAlbedo);
+    glUniform1i(shader.uniformLocation("groundNormal"), groundNormal);
+    fog.submit(shader);
+    submitSunLight(shader, sun);
+    submitPointLights(shader, pointLights, numPointLights);
+}
+
+void GroundDecalUniforms::submit(const OpenGLShader &shader) const {
+    glUniformMatrix4fv(shader.uniformLocation("projection"), 1, GL_FALSE, &projection[0][0]);
+    glUniformMatrix4fv(shader.uniformLocation("view"), 1, GL_FALSE, &view[0][0]);
+    glUniform3f(shader.uniformLocation("CameraPos"), cameraPos.x, cameraPos.y, cameraPos.z);
+    glUniform1f(shader.uniformLocation("gamma"), gamma);
+    glUniform1i(shader.uniformLocation("decalArray"), decalArray);
     fog.submit(shader);
     submitSunLight(shader, sun);
     submitPointLights(shader, pointLights, numPointLights);

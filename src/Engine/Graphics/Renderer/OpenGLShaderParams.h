@@ -190,6 +190,45 @@ struct TerrainUniforms {
     int textureArray1 = 1;
     int textureArray2 = 2;
 
+    int groundEnabled = 0;
+    Vec2f groundOrigin; // South-west corner of the splat rectangle in world units.
+    Vec2f groundSize; // Splat rectangle size in world units.
+    float groundCell = 640.0f; // Repetition breaking cell size in world units.
+    std::array<float, 5> groundTileUnits = {400.0f, 400.0f, 400.0f, 400.0f, 300.0f};
+    int groundSplat = 8;
+    int groundGravel = 9;
+    int groundAlbedo = 10;
+    int groundNormal = 11;
+
+    SunLightUniform sun;
+    std::array<PointLightUniform, 20> pointLights;
+    int numPointLights = 0;
+
+    void submit(const OpenGLShader &shader) const;
+};
+
+/**
+ * Vertex of a projected ground decal mesh.
+ */
+struct GroundDecalVertex {
+    Vec3f pos;
+    Vec3f normal;
+    Vec2f texuv;
+    float layer = 0;
+    float opacity = 1;
+};
+
+/**
+ * Uniforms of the ground decal shader.
+ */
+struct GroundDecalUniforms {
+    glm::mat4 projection = {};
+    glm::mat4 view = {};
+    Vec3f cameraPos;
+    FogUniforms fog;
+    float gamma = 0;
+    int decalArray = 12;
+
     SunLightUniform sun;
     std::array<PointLightUniform, 20> pointLights;
     int numPointLights = 0;

@@ -2,6 +2,7 @@
 
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include <glad/gl.h> // NOLINT: this is not a C system include.
@@ -19,8 +20,8 @@ struct SunLightUniform;
 /**
  * Draws the static models supplied by a `StaticModelSource` on the current outdoor map.
  *
- * The mesh and the textures are uploaded to the GPU once per map entry. GPU resources are released when the map
- * changes or when `release` is called.
+ * Meshes and textures are uploaded once per unique model file and shared by all of its instances. Each instance is
+ * drawn with its own placement transform. GPU resources are released when the map changes or when `release` is called.
  */
 class OpenGLStaticModels {
  public:
@@ -68,11 +69,18 @@ class OpenGLStaticModels {
         int material = 0;
     };
 
-    struct Model {
-        Vec3f boundsMin;
-        Vec3f boundsMax;
+    struct Mesh {
         std::vector<MaterialTextures> materials;
         std::vector<Batch> batches;
+    };
+
+    struct Instance {
+        int mesh = 0;
+        Vec3f boundsMin;
+        Vec3f boundsMax;
+        Vec3f position;
+        float heading = 90.0f;
+        float scale = 100.0f;
     };
 
     void loadMap(StaticModelSource *source, std::string_view mapFileName);
@@ -81,5 +89,7 @@ class OpenGLStaticModels {
  private:
     OpenGLShader _shader;
     std::string _loadedMap;
-    std::vector<Model> _models;
+    std::vector<Mesh> _meshes;
+    std::unordered_map<std::string, int> _meshByPath;
+    std::vector<Instance> _instances;
 };
