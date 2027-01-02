@@ -9,12 +9,14 @@ out vec4 viewspace;
 
 uniform mat4 view;
 uniform mat4 projection;
+uniform mat4 model;
 
 void main() {
-    viewspace = view * vec4(vaPos, 1.0);
+    vec4 worldPos = model * vec4(vaPos, 1.0);
+    viewspace = view * worldPos;
     gl_Position = projection * viewspace;
 
-    vsPos = vaPos;
-    vsNorm = vaNormal;
+    vsPos = worldPos.xyz;
+    vsNorm = normalize(mat3(model) * vaNormal);
     texuv = vaTexUV;
 }

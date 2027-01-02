@@ -28,6 +28,10 @@ class ModConfig : public ConfigSection {
         "When true, the listed packages are read even if the other modules are off. "
         "Changes take effect after restarting the game."};
 
+    ConfigEntry<bool> GroundDetail = {this, "ground_detail", false,
+        "Enable the ground detail module, which draws splatted PBR ground and ground decals from chao.json of mod "
+        "packages on outdoor maps. Changes take effect after restarting the game."};
+
     ConfigEntry<std::string> Packages = {this, "packages", "",
         "Comma separated list of mod package folder names to load from the mods folder, in load order. "
         "Only the listed packages are loaded. Changes take effect after restarting the game."};

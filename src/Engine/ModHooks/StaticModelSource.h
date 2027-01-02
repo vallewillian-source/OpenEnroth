@@ -39,16 +39,24 @@ struct StaticModelBatch {
 };
 
 /**
- * Static model placed on a map, already transformed into engine world coordinates.
+ * Static model placed on a map.
+ *
+ * Vertex positions and normals are in model space: glTF axes converted to engine axes (x, -z, y), unscaled and with
+ * no heading or position applied. The world transform is scale, then rotation around Z by `heading - 90` degrees,
+ * then translation by `position`. Bounds are model space bounds as well.
  *
  * Engine coordinates are Z up, +X east and +Y north.
  */
 struct StaticModel {
-    std::string path; // Model file path, for diagnostics.
+    std::string path; // Model file path, shared by all instances of the same file.
     std::vector<StaticModelMaterial> materials;
     std::vector<StaticModelBatch> batches;
     Vec3f boundsMin;
     Vec3f boundsMax;
+    Vec3f position; // Placement translation in engine world units.
+    float heading = 90.0f; // Placement heading in degrees, 0 east and 90 north (90 is no rotation).
+    float scale = 100.0f; // Engine units per model unit.
+    bool solid = true; // Whether collision uses the triangles of this model.
 };
 
 /**

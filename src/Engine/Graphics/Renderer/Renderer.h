@@ -18,6 +18,7 @@
 
 class GraphicsImage;
 class GameConfig;
+class GroundDetailSource;
 class StaticModelSource;
 struct DecalBuilder;
 struct SpellFxRenderer;
@@ -72,6 +73,11 @@ class Renderer {
      * @param source                    Static models hook, or null when mods are off.
      */
     void setStaticModelSource(StaticModelSource *source);
+
+    /**
+     * @param source                    Ground detail hook, or null when mods are off.
+     */
+    void setGroundDetailSource(GroundDetailSource *source);
 
     virtual RgbaImage ReadScreenPixels() = 0;
     virtual void ClearTarget() = 0;
@@ -296,6 +302,7 @@ class Renderer {
     DecalBuilder *decal_builder = nullptr;
     SpellFxRenderer *spell_fx_renderer = nullptr;
     StaticModelSource *staticModelSource = nullptr;
+    GroundDetailSource *groundDetailSource = nullptr;
 
  private:
     std::unique_ptr<GraphicsImage> _solidFillTexture;

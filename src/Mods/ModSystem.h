@@ -12,6 +12,8 @@ class Campaign1567Rules;
 class CampaignRules;
 class Config;
 class FileSystem;
+class GroundDetailPackages;
+class GroundDetailSource;
 class HudSkinPackages;
 class HudSkinSource;
 class ModelPackages;
@@ -57,6 +59,12 @@ class ModSystem {
     [[nodiscard]] StaticModelSource *staticModelSource() const;
 
     /**
+     * @return                          Hook that supplies ground detail when `[mods] ground_detail` is on, or null when
+     *                                  no package provides it.
+     */
+    [[nodiscard]] GroundDetailSource *groundDetailSource() const;
+
+    /**
      * @return                          Hook that supplies HUD panel frames when `[mods] hud_skin` is on, or null when it is off.
      */
     [[nodiscard]] HudSkinSource *hudSkinSource() const;
@@ -71,6 +79,7 @@ class ModSystem {
     std::vector<ModPackage> _packages;
     std::unique_ptr<AssetPackBitmaps> _assetPackBitmaps;
     std::unique_ptr<Campaign1567Rules> _campaign1567;
+    std::unique_ptr<GroundDetailPackages> _groundDetail;
     std::unique_ptr<HudSkinPackages> _hudSkin;
     std::unique_ptr<ModelPackages> _modelPackages;
 };
