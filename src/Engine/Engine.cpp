@@ -77,6 +77,7 @@
 
 #include "GUI/GUIProgressBar.h"
 #include "GUI/GUIWindow.h"
+#include "GUI/UI/UIGame.h"
 #include "GUI/UI/UIStatusBar.h"
 #include "GUI/UI/UIPopup.h"
 #include "GUI/UI/UIMessageScroll.h"
@@ -230,13 +231,23 @@ void Engine::DrawGUI() {
     render->ResetUIClipRect();
     pParty->updateDelayedReaction();
 
-    bool fullscreenGameplay = render->isFullscreenHud() && current_screen_type == SCREEN_GAME;
-
-    if (fullscreenGameplay) {
-        GameUI_DrawStatusPanel();
-        if (!pMovie_Track) {
-            spell_fx_renderer->DrawPlayerBuffAnims();
-            turnBasedOverlay.drawOver(GameUI_TurnOverlayAnchor());
+    if (render->isFullscreenHud()) {
+        GameUI_DrawRightColumn();
+        if (current_screen_type == SCREEN_GAME) {
+            GameUI_DrawStatusPanel();
+            if (!pMovie_Track) {
+                spell_fx_renderer->DrawPlayerBuffAnims();
+                turnBasedOverlay.drawOver(GameUI_TurnOverlayAnchor());
+            }
+        } else {
+            GameUI_DrawPortraits();
+            GameUI_DrawLifeManaBars();
+            GameUI_DrawCharacterSelectionFrame();
+            if (!pMovie_Track) {
+                spell_fx_renderer->DrawPlayerBuffAnims();
+                turnBasedOverlay.draw();
+                GameUI_DrawTorchlightAndWizardEye();
+            }
         }
         _statusBar->drawText();
     } else {

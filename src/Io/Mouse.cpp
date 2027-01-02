@@ -21,6 +21,7 @@
 #include "GUI/GUIWindow.h"
 #include "GUI/GUIMessageQueue.h"
 #include "GUI/UI/UIBranchlessDialogue.h"
+#include "GUI/UI/UIGame.h"
 #include "GUI/UI/UISpell.h"
 #include "GUI/UI/UIGameOver.h"
 
@@ -227,6 +228,9 @@ void Io::Mouse::UI_OnMouseLeftClick(bool isDoubleClick) {
     int y = mousePos.y;
     bool fullscreenGameplay = render->isFullscreenHud() && current_screen_type == SCREEN_GAME;
 
+    if (render->isFullscreenHud() && GameUI_HandleHudPanelClick(mousePos))
+        return;
+
     if (GetCurrentMenuID() != MENU_NONE || current_screen_type != SCREEN_GAME ||
         !keyboardInputHandler->IsStealingToggled() || !pViewport.contains(Pointi(x, y))) {
         std::list<GUIWindow*> targetedSpellUI = {pGUIWindow_CastTargetedSpell.get()};
@@ -238,8 +242,9 @@ void Io::Mouse::UI_OnMouseLeftClick(bool isDoubleClick) {
             if (win->Contains(x, y) || (targetedSpellWorld && win == pGUIWindow_CastTargetedSpell.get())) {
                 bool fullscreenTargetedSpell = fullscreenGameplay && pGUIWindow_CastTargetedSpell && win == pGUIWindow_CastTargetedSpell.get();
                 for (GUIButton *control : win->vButtons) {
-                    if (fullscreenGameplay && win == pPrimaryWindow.get() && control->id != "Game_Viewport")
-                        continue; // Old HUD controls are hidden in fullscreen gameplay.
+                    if (render->isFullscreenHud() && win == pPrimaryWindow.get() &&
+                        (control->id != "Game_Viewport" || current_screen_type != SCREEN_GAME))
+                        continue; // Old HUD controls are hidden in fullscreen HUD.
                     if (fullscreenTargetedSpell && control->uButtonType == BUTTON_TYPE_CHARACTER)
                         continue; // Portraits are not drawn in fullscreen gameplay.
                     if (fullscreenTargetedSpell && control->uButtonType == BUTTON_TYPE_NORMAL &&
