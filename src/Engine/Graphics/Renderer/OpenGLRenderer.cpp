@@ -1277,17 +1277,24 @@ void OpenGLRenderer::DrawDecal(Decal *pDecal, float z_bias) {
     }
 }
 
-TextureRenderId OpenGLRenderer::CreateTexture(RgbaImageView image) {
+TextureRenderId OpenGLRenderer::CreateTexture(RgbaImageView image, bool mipmapped) {
     assert(image);
 
     GLuint glId;
     glGenTextures(1, &glId);
     glBindTexture(GL_TEXTURE_2D, glId);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, image.width(), image.height(), 0, GL_RGBA, GL_UNSIGNED_BYTE, image.pixels().data());
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    if (mipmapped) {
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    } else {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    }
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
     glBindTexture(GL_TEXTURE_2D, 0);
 
     return TextureRenderId(glId);
@@ -1770,6 +1777,72 @@ void OpenGLRenderer::DrawOutdoorTerrain() {
     return;
 
     // end shder version
+}
+
+void OpenGLRenderer::DrawOutdoorCanopy() {
+    if (!pOutdoor)
+        return;
+
+    OutdoorVegetation &vegetation = pOutdoor->vegetation;
+    if (!vegetation.hasCanopy())
+        return;
+
+    const float maxDistance = engine->config->graphics.VegetationDistance.value();
+    if (maxDistance <= 0.0f)
+        return;
+
+    if (!_canopyBuffer || _canopyRevision != vegetation.canopyRevision()) {
+        _canopyBuffer.reset(GL_STATIC_DRAW, &OutdoorVegetation::CanopyVertex::pos,
+                            &OutdoorVegetation::CanopyVertex::texuv, &OutdoorVegetation::CanopyVertex::normal);
+        _canopyBuffer.update(vegetation.canopyVertices());
+        _canopyRevision = vegetation.canopyRevision();
+    }
+
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_BACK);
+    glFrontFace(GL_CCW);
+
+    _set_3d_projection_matrix();
+    _set_3d_modelview_matrix();
+
+    const float fadeStart = maxDistance * (1.0f - OutdoorVegetation::fadeFraction);
+    CanopyUniforms uniforms;
+    uniforms.projection = projmat;
+    uniforms.view = viewmat;
+    uniforms.cameraPos = Vec3f(pCamera3D->vCameraPos.x, pCamera3D->vCameraPos.y, pCamera3D->vCameraPos.z);
+    uniforms.fog = fog;
+    uniforms.gamma = gamma;
+    uniforms.sun = outdoorSunUniforms();
+    uniforms.sun.specular = Colorf(0.0f, 0.0f, 0.0f);
+    uniforms.fadeStart = fadeStart;
+    uniforms.fadeEnd = maxDistance;
+    uniforms.texture0 = 0;
+
+    canopyshader.use();
+    uniforms.submit(canopyshader);
+
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, vegetation.canopyTexture()->renderId().value());
+
+    _canopyBuffer.bind();
+    for (const OutdoorVegetation::CanopyBlock &block : vegetation.canopyBlocks()) {
+        float dx = block.center.x - uniforms.cameraPos.x;
+        float dy = block.center.y - uniforms.cameraPos.y;
+        float horizontalDistance = std::sqrt(dx * dx + dy * dy);
+        if (horizontalDistance + block.horizontalRadius < fadeStart)
+            continue;
+        if (!IsSphereInFrustum(block.center, block.radius))
+            continue;
+        glDrawArrays(GL_TRIANGLES, static_cast<GLint>(block.firstVertex), static_cast<GLsizei>(block.vertexCount));
+        drawcalls++;
+    }
+    _canopyBuffer.unbind();
+
+    glBindTexture(GL_TEXTURE_2D, 0);
+    canopyshader.unuse();
 }
 
 // TODO(pskelton): renderbase
@@ -4120,8 +4193,10 @@ bool OpenGLRenderer::Reinitialize(bool firstInit) {
         // Added config option for this - may not always be required - #199 no longer replicates on windows??
         // TODO(pskelton): Needs testings on other platforms
         assets->releaseAllTextures();
-        if (pOutdoor)
+        if (pOutdoor) {
             pOutdoor->vegetation.releaseAtlasRenderId();
+            pOutdoor->vegetation.releaseCanopyRenderId();
+        }
         ReleaseTerrain();
         ReleaseBSP();
     }
@@ -4162,6 +4237,7 @@ bool OpenGLRenderer::ReloadShaders() {
 
     const std::initializer_list<std::tuple<OpenGLShader *, std::string_view, std::string_view>> shaders = {
         {&terrainshader,    "glterrain",        "Terrain"},
+        {&canopyshader,     "glcanopy",         "Canopy"},
         {&outbuildshader,   "gloutbuild",       "Outdoor buildings"},
         {&bspshader,        "glbspshader",      "Indoor BSP"},
         {&textshader,       "gltextshader",     "Text"},
@@ -4224,6 +4300,9 @@ void OpenGLRenderer::ReleaseTerrain() {
     }
 
     _terrainBuffer.reset();
+
+    _canopyBuffer.reset();
+    _canopyRevision = 0;
 
     /*GLuint outbuildVBO, outbuildVAO;
     GLuint outbuildtextures[8];

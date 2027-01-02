@@ -21,14 +21,30 @@ class OutdoorTerrain;
  */
 class OutdoorVegetation {
  public:
+    struct CanopyVertex {
+        Vec3f pos;
+        Vec2f texuv;
+        Vec3f normal;
+    };
+
+    struct CanopyBlock {
+        Vec3f center;
+        float radius = 0.0f;
+        float horizontalRadius = 0.0f;
+        size_t firstVertex = 0;
+        size_t vertexCount = 0;
+    };
+
+    static constexpr float fadeFraction = 0.15f;
+
     ~OutdoorVegetation();
 
     /**
-     * Replaces the loaded vegetation with the contents of `data/<map>.veg`. A missing or invalid file leaves the
-     * vegetation empty and logs a warning.
+     * Replaces the loaded vegetation with the contents of `data/<map>.veg` and `data/<map>.cop`. Missing or invalid
+     * files leave the corresponding layer empty and log a warning.
      *
      * @param mapFilename               ODM filename of the map, e.g. `out01.odm`.
-     * @param terrain                   Terrain used to find the height of each plant.
+     * @param terrain                   Terrain used to find the height of each plant and canopy vertex.
      */
     void load(std::string_view mapFilename, const OutdoorTerrain &terrain);
 
@@ -40,11 +56,36 @@ class OutdoorVegetation {
     void releaseAtlasRenderId();
 
     /**
+     * Releases the GPU texture of the canopy shell. It is created again on the next draw.
+     */
+    void releaseCanopyRenderId();
+
+    /**
      * Draws the visible plants within `graphics.vegetation_distance`, nearest regions first. With the atlas built,
      * the plants are drawn in their own pass before the common billboards. Otherwise they are added to the common
      * billboards of the current frame.
      */
     void draw();
+
+    [[nodiscard]] uint64_t canopyRevision() const {
+        return _canopyRevision;
+    }
+
+    [[nodiscard]] bool hasCanopy() const {
+        return _canopyTexture && !_canopyBlocks.empty();
+    }
+
+    [[nodiscard]] const std::vector<CanopyVertex> &canopyVertices() const {
+        return _canopyVertices;
+    }
+
+    [[nodiscard]] const std::vector<CanopyBlock> &canopyBlocks() const {
+        return _canopyBlocks;
+    }
+
+    [[nodiscard]] GraphicsImage *canopyTexture() const {
+        return _canopyTexture.get();
+    }
 
  private:
     struct Species {
@@ -86,9 +127,22 @@ class OutdoorVegetation {
      */
     bool buildAtlas(std::string_view filename);
 
+    /**
+     * Loads `data/<stem>.cop` and `data/<stem>-cop.png` next to the vegetation file and builds the canopy mesh and
+     * texture. A missing or invalid file leaves the canopy empty and logs a warning.
+     *
+     * @param terrain                   Terrain used to find the height of each canopy vertex.
+     * @param stem                      Map filename without its extension, e.g. `out01`.
+     */
+    void loadCanopy(const OutdoorTerrain &terrain, std::string_view stem);
+
     std::vector<Species> _species;
     std::vector<Region> _regions;
     std::vector<size_t> _regionOrder;
     std::unique_ptr<GraphicsImage> _atlas;
+    std::unique_ptr<GraphicsImage> _canopyTexture;
+    std::vector<CanopyVertex> _canopyVertices;
+    std::vector<CanopyBlock> _canopyBlocks;
+    uint64_t _canopyRevision = 0;
     bool _limitReported = false;
 };

@@ -162,6 +162,20 @@ struct TerrainUniforms {
     void submit(const OpenGLShader &shader) const;
 };
 
+struct CanopyUniforms {
+    glm::mat4 projection = {};
+    glm::mat4 view = {};
+    Vec3f cameraPos;
+    FogUniforms fog;
+    float gamma = 0;
+    SunLightUniform sun;
+    float fadeStart = 0;
+    float fadeEnd = 0;
+    int texture0 = 0;
+
+    void submit(const OpenGLShader &shader) const;
+};
+
 struct OutBuildUniforms {
     glm::mat4 projection = {};
     glm::mat4 view = {};

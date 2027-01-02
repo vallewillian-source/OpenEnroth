@@ -15,11 +15,12 @@ GraphicsImage::~GraphicsImage() {
         releaseRenderId();
 }
 
-std::unique_ptr<GraphicsImage> GraphicsImage::Create(RgbaImage image) {
+std::unique_ptr<GraphicsImage> GraphicsImage::Create(RgbaImage image, bool mipmapped) {
     std::unique_ptr<GraphicsImage> result(new GraphicsImage());
     result->_size = image.size();
     result->_rgba = std::move(image);
-    result->_renderId = render->CreateTexture(*result->_rgba);
+    result->_mipmapped = mipmapped;
+    result->_renderId = render->CreateTexture(*result->_rgba, mipmapped);
     return result;
 }
 
@@ -68,7 +69,7 @@ const std::string &GraphicsImage::name() {
 
 [[nodiscard]] TextureRenderId GraphicsImage::renderId() {
     if (!_renderId)
-        _renderId = render->CreateTexture(rgba());
+        _renderId = render->CreateTexture(rgba(), _mipmapped);
 
     return _renderId;
 }

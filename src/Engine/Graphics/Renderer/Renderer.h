@@ -123,7 +123,7 @@ class Renderer {
                                 float dstX, float dstY, float a7, float a8,
                                 Ptr<GraphicsImage> texture) = 0;
 
-    virtual TextureRenderId CreateTexture(RgbaImageView image) = 0;
+    virtual TextureRenderId CreateTexture(RgbaImageView image, bool mipmapped = false) = 0;
     virtual void DeleteTexture(TextureRenderId id) = 0;
 
     virtual void BeginScene2D() = 0;
@@ -163,6 +163,8 @@ class Renderer {
     virtual void DrawOutdoorSky() = 0;
 
     virtual void DrawOutdoorTerrain() = 0;
+
+    virtual void DrawOutdoorCanopy() = 0;
 
     /**
      * Takes a screenshot of the game viewport, w/o the UI elements.

@@ -25,7 +25,7 @@ class NullRenderer : public BaseRenderer {
                                 float dstX, float dstY, float a7, float a8,
                                 Ptr<GraphicsImage> texture) override;
 
-    virtual TextureRenderId CreateTexture(RgbaImageView image) override;
+    virtual TextureRenderId CreateTexture(RgbaImageView image, bool mipmapped) override;
     virtual void DeleteTexture(TextureRenderId id) override;
 
     virtual void BeginScene2D() override;
@@ -50,6 +50,7 @@ class NullRenderer : public BaseRenderer {
 
     virtual void DrawOutdoorSky() override;
     virtual void DrawOutdoorTerrain() override;
+    virtual void DrawOutdoorCanopy() override;
 
     virtual RgbaImage MakeViewportScreenshot(const int width, const int height) override;
     virtual RgbaImage MakeFullScreenshot() override;
