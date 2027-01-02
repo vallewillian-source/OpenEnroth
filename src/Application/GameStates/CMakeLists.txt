@@ -6,8 +6,7 @@ set(APPLICATION_GAME_STATES_SOURCES
         LoadSlotState.cpp
         LoadStep2State.cpp
         MainMenuState.cpp
-        StartState.cpp
-        VideoState.cpp)
+        StartState.cpp)
 
 set(APPLICATION_GAME_STATES_HEADERS
         CreditsState.h
@@ -15,8 +14,7 @@ set(APPLICATION_GAME_STATES_HEADERS
         LoadSlotState.h
         LoadStep2State.h
         MainMenuState.h
-        StartState.h
-        VideoState.h)
+        StartState.h)
 
 add_library(application_game_states STATIC ${APPLICATION_GAME_STATES_SOURCES} ${APPLICATION_GAME_STATES_HEADERS})
 target_check_style(application_game_states)

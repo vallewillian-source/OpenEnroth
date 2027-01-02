@@ -91,10 +91,10 @@ class GameConfig : public Config {
             "Face pointed with mouse will flash with red for buildings or green for dungeons."};
 
         Bool NoIntro = {this, "no_intro", false,
-            "Skip intro movie on startup."};
+            "Ignored. Startup intro movies are disabled."};
 
         Bool NoLogo = {this, "no_logo", false,
-            "Skip 3do logo on startup."};
+            "Ignored. Startup logo movies are disabled."};
 
         // TODO(captainurist): Move to [audio]?
         Bool NoSound = {this, "no_sound", false,
