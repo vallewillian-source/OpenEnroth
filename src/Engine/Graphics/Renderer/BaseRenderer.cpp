@@ -410,3 +410,11 @@ Recti BaseRenderer::logicalRect() const {
 }
 
 void BaseRenderer::ClearHudLayers() {}
+
+void BaseRenderer::BeginPanelLayer() {}
+
+void BaseRenderer::EndPanelLayer() {}
+
+void BaseRenderer::DrawPanelImage(const RgbaImage &image, const Recti &srcRect, const Recti &dstRect, Color tint) {}
+
+void BaseRenderer::FillPanelRect(const Recti &rect, Color color) {}

@@ -1,5 +1,6 @@
 #include "UISpell.h"
 
+#include <array>
 #include <cassert>
 
 #include "Engine/Engine.h"
@@ -12,7 +13,10 @@
 #include "Io/Mouse.h"
 
 #include "UIStatusBar.h"
+#include "UIGame.h"
 #include "Engine/Graphics/Viewport.h"
+
+#include "Utility/String/Format.h"
 
 TargetedSpellUI::TargetedSpellUI(WindowType windowType, Pointi position, Sizei dimensions, CastSpellInfo *spellInfo, std::string_view hint)
     : GUIWindow(windowType, position, dimensions, hint), _spellInfo(spellInfo) {
@@ -56,6 +60,24 @@ TargetedSpellUI_Telekinesis::TargetedSpellUI_Telekinesis(Pointi position, Sizei 
 }
 
 void TargetedSpellUI::CreateButtonsTargetCharacters() {
+    _targetsCharacters = true;
+
+    if (render->isFullscreenHud() && current_screen_type == SCREEN_GAME) {
+        static constexpr std::array<InputAction, PartyMembers::CAPACITY> characterActions = {{
+            INPUT_ACTION_SELECT_CHAR_1, INPUT_ACTION_SELECT_CHAR_2, INPUT_ACTION_SELECT_CHAR_3,
+            INPUT_ACTION_SELECT_CHAR_4, INPUT_ACTION_SELECT_CHAR_5
+        }};
+        HudLayout layout = currentHudLayout();
+        for (int i = 0; i < pParty->pCharacters.size(); ++i) {
+            Recti rect = layout.statusSlot(i).logical;
+            if (rect.w <= 1 || rect.h <= 1)
+                continue;
+            CreateButton(fmt::format("CastSpell_Character{}", i + 1), rect.topLeft(), Sizei(rect.w - 1, rect.h - 1),
+                         BUTTON_TYPE_NORMAL, 0, UIMSG_CastSpell_TargetCharacter, i, characterActions[i]);
+        }
+        return;
+    }
+
     // TODO(pskelton): why is position / size different to normal character buttons. These are 72 by 72 circles
     // where the game portraits are 64 by 82 ovals, and their centers sit 18, 16, 16 and 11 pixels right of the
     // portrait's left edge, where the game buttons hold a constant 27 to 28. That offset should be the same for

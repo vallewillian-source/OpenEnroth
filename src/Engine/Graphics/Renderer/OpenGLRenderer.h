@@ -49,6 +49,10 @@ class OpenGLRenderer : public BaseRenderer {
     virtual void BeginWorldOverlay() override;
     virtual void EndWorldOverlay() override;
     virtual void ClearHudLayers() override;
+    virtual void BeginPanelLayer() override;
+    virtual void EndPanelLayer() override;
+    virtual void DrawPanelImage(const RgbaImage &image, const Recti &srcRect, const Recti &dstRect, Color tint) override;
+    virtual void FillPanelRect(const Recti &rect, Color color) override;
 
     virtual void DrawProjectile(float srcX, float srcY, float a3, float a4,
                                 float dstX, float dstY, float a7, float a8,
@@ -168,6 +172,23 @@ class OpenGLRenderer : public BaseRenderer {
      */
     Rectf fullscreenInterfaceSource() const;
 
+    /**
+     * @param image                     Image to upload on first use.
+     * @return                          GPU texture of the decoded image, cached by image address.
+     */
+    GLuint panelTexture(const RgbaImage &image);
+
+    /**
+     * Draws a textured quad into the panels layer.
+     *
+     * @param texture                   Texture to draw.
+     * @param textureSize               Size of the texture in pixels.
+     * @param srcRect                   Source rectangle in texture pixels.
+     * @param dstRect                   Destination rectangle in panels layer pixels.
+     * @param tint                      Multiplicative color mask.
+     */
+    void drawPanelQuad(GLuint texture, Sizei textureSize, const Recti &srcRect, const Recti &dstRect, Color tint);
+
     Recti clipRect;
     bool _sceneTargetActive = false;
     bool _sceneBegunThisFrame = false;
@@ -175,6 +196,8 @@ class OpenGLRenderer : public BaseRenderer {
     bool _lastFrameSceneBegun = false;
     bool _lastFramePausedWorld = false;
     bool _panelsLayerUsed = false;
+    bool _panelLayerActive = false;
+    std::map<const RgbaImage *, GLuint> _panelTextures;
 
     OpenGLShader terrainshader;
     OpenGLShader outbuildshader;

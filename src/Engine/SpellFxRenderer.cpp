@@ -1,6 +1,7 @@
 #include "Engine/SpellFxRenderer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <memory>
 
 #include "Engine/Timer.h"
@@ -23,6 +24,8 @@
 #include "Engine/Random/Random.h"
 
 #include "Engine/Tables/IconFrameTable.h"
+
+#include "GUI/GUIWindow.h"
 
 static constexpr std::array<Vec3f, 66> sphereVertPos = { // vertices for spheres
     {Vec3f(0.0000000f, 0.0000000f, 1.0000000f),
@@ -1283,7 +1286,17 @@ void SpellFxRenderer::DrawPlayerBuffAnims() {
         }
 
         std::shared_ptr<GraphicsImage> icon = pIconsFrameTable->animationFrame(buff->uSpellIconID, buff->uSpellAnimTimeElapsed);
-        render->DrawQuad2D(icon, {playerPortraitX(i), 385});
+        if (render->isFullscreenHud() && current_screen_type == SCREEN_GAME) {
+            Recti portrait = GameUI_StatusPortraitRect(i);
+            if (!portrait.isEmpty() && icon && icon->width() > 0) {
+                int iconHeight = std::max(1, static_cast<int>(std::lround(
+                    static_cast<double>(icon->height()) * portrait.w / icon->width())));
+                render->DrawQuad2D(icon, Recti(0, 0, icon->width(), icon->height()),
+                                   Recti(portrait.x, portrait.y, portrait.w, iconHeight));
+            }
+        } else {
+            render->DrawQuad2D(icon, {playerPortraitX(i), 385});
+        }
     }
 }
 

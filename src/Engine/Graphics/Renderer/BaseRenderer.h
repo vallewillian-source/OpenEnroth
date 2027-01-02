@@ -43,6 +43,10 @@ class BaseRenderer : public Renderer {
     virtual bool isFullscreenHud() const override;
     virtual Recti logicalRect() const override;
     virtual void ClearHudLayers() override;
+    virtual void BeginPanelLayer() override;
+    virtual void EndPanelLayer() override;
+    virtual void DrawPanelImage(const RgbaImage &image, const Recti &srcRect, const Recti &dstRect, Color tint) override;
+    virtual void FillPanelRect(const Recti &rect, Color color) override;
 
  protected:
     RenderBillboardD3D *nextBillboard();

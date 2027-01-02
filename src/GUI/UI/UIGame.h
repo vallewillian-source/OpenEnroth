@@ -6,7 +6,9 @@
 #include "Engine/PartyMembers.h"
 
 #include "GUI/GUIWindow.h"
+#include "GUI/Hud/HudLayout.h"
 
+HudLayout currentHudLayout();
 void GameUI_LoadPlayerPortraitsAndVoices();
 void GameUI_ReloadPlayerPortraits(int player_id, int face_id);
 void GameUI_WritePointedObjectStatusString();

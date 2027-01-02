@@ -234,6 +234,10 @@ void GameUI_DrawPortraits();
 void GameUI_DrawPartySpells();
 void GameUI_DrawTorchlightAndWizardEye();
 void GameUI_DrawCharacterSelectionFrame();
+void GameUI_DrawStatusPanel();
+int GameUI_StatusSlotAt(Pointi logical);
+Recti GameUI_StatusPortraitRect(int characterIndex);
+Recti GameUI_TurnOverlayAnchor();
 
 // character ui
 void CharacterUI_InventoryTab_Draw(Character *player, bool a2);

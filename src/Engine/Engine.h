@@ -37,6 +37,7 @@ class ResourceManager;
 class StatusBar;
 class EngineCallObserver;
 class CampaignRules;
+class HudSkinSource;
 struct IndoorLocation;
 struct OutdoorLocation;
 struct LightsStack_StationaryLight_;
@@ -143,6 +144,18 @@ class Engine {
      */
     const CampaignRules *campaignRules() const { return _campaignRules; }
 
+    /**
+     * Installs the hook that supplies HUD panel frames. Must be called before the first frame.
+     *
+     * @param source                    Hook owned by ModSystem, or null when hud_skin is off.
+     */
+    void setHudSkinSource(HudSkinSource *source) { _hudSkinSource = source; }
+
+    /**
+     * @return                          Hook that supplies HUD panel frames, or null when hud_skin is off.
+     */
+    HudSkinSource *hudSkinSource() const { return _hudSkinSource; }
+
     void toggleOverlays();
     void disableOverlays();
 
@@ -181,6 +194,7 @@ class Engine {
  private:
     std::unique_ptr<ResourceManager> _resourceManager;
     const CampaignRules *_campaignRules = nullptr;
+    HudSkinSource *_hudSkinSource = nullptr;
 };
 
 extern Engine *engine;

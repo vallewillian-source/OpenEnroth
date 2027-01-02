@@ -198,6 +198,7 @@ void GameStarter::initialize() {
     _engine = std::make_unique<Engine>(_config, *_overlaySystem);
     ::engine = _engine.get();
     _engine->setCampaignRules(_modSystem->campaignRules());
+    _engine->setHudSkinSource(_modSystem->hudSkinSource());
     _engine->resources()->setBitmapOverride(_modSystem->bitmapOverride());
     _engine->Initialize();
 

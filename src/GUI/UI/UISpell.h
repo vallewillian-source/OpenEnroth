@@ -14,10 +14,18 @@ class TargetedSpellUI : public GUIWindow {
         return _spellInfo;
     }
 
+    /**
+     * @return                          Whether this window accepts a party member as the spell target.
+     */
+    bool targetsCharacters() const {
+        return _targetsCharacters;
+    }
+
     void CreateButtonsTargetCharacters();
 
  private:
     CastSpellInfo *_spellInfo = nullptr;
+    bool _targetsCharacters = false;
 };
 
 class TargetedSpellUI_Hirelings : public TargetedSpellUI {

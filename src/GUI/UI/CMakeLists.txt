@@ -56,6 +56,7 @@ target_check_style(gui_ui)
 
 target_link_libraries(gui_ui
         PUBLIC
+        gui_hud
         gui_ui_books
         gui_ui_houses
         gui_widgets

@@ -7,6 +7,8 @@
 
 #include "Core/Time/Duration.h"
 
+#include "Library/Geometry/Rect.h"
+
 class GraphicsImage;
 
 enum class TurnBasedOverlayState {
@@ -32,6 +34,13 @@ class TurnBasedOverlay {
      * @offset 0x00441964
      */
     void draw();
+
+    /**
+     * Draws the current turn overlay icon centered over an area.
+     *
+     * @param anchor                    Area in logical click units, usually the active character portrait.
+     */
+    void drawOver(const Recti &anchor);
 
  private:
     const std::shared_ptr<GraphicsImage> &currentIcon() const;
