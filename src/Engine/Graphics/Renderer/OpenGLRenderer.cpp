@@ -6,6 +6,7 @@
 #include <cmath>
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <iterator>
 #include <memory>
 #include <utility>
@@ -63,7 +64,11 @@
 #endif
 
 static constexpr GLint PALETTE_TEXTURE_UNIT = 1;
+static constexpr GLint VEGETATION_LIGHT_TEXTURE_UNIT = 2;
 static constexpr int PALETTE_COUNT = 1000; // pal000 to pal999 in bitmaps.lod.
+static constexpr int VEGETATION_LIGHT_TEXTURE_WIDTH = 256;
+static constexpr int VEGETATION_LIGHT_TEXTURE_HEIGHT = 4;
+static constexpr int VEGETATION_MAX_LIGHTS = 800;
 
 static constexpr int DEFAULT_AMBIENT_LIGHT_LEVEL = 0;
 
@@ -229,6 +234,7 @@ OpenGLRenderer::OpenGLRenderer(
 
 OpenGLRenderer::~OpenGLRenderer() {
     MM_INFO("RenderGl - Destructor");
+    releaseVegetationRegions();
     releaseSolidFillTexture();
 }
 
@@ -2257,37 +2263,128 @@ void OpenGLRenderer::DoRenderBillboards_D3D() {
     glDepthMask(GL_TRUE);
 }
 
-void OpenGLRenderer::DrawVegetation() {
-    if (_vegetationBillboards.empty())
+void OpenGLRenderer::SetVegetationRegion(size_t index, std::span<const VegetationInstance> instances) {
+    if (index >= _vegetationRegions.size())
+        _vegetationRegions.resize(index + 1);
+
+    VegetationRegionBuffer &region = _vegetationRegions[index];
+    if (region.vao != 0) {
+        glDeleteVertexArrays(1, &region.vao);
+        region.vao = 0;
+    }
+    if (region.vbo != 0) {
+        glDeleteBuffers(1, &region.vbo);
+        region.vbo = 0;
+    }
+    region.instanceCount = 0;
+
+    if (instances.empty())
         return;
 
-    std::stable_sort(_vegetationBillboards.begin(), _vegetationBillboards.end(),
-                     [](const RenderBillboardD3D &left, const RenderBillboardD3D &right) {
-                         return left.view_space_z < right.view_space_z;
-                     });
-
-    GraphicsImage *atlas = _vegetationBillboards.front().texture;
-    float atlasId = atlas->renderId().value();
-
-    float oneon = 1.0f / (pCamera3D->GetNearClip() * 2.0f);
-    float oneof = 1.0f / (pCamera3D->GetFarClip());
-    for (const RenderBillboardD3D &billboard : _vegetationBillboards) {
-        assert(billboard.texture == atlas);
-        appendBillboardVertices(_billboardVertices, billboard, atlasId, oneon, oneof);
+    if (_vegetationQuadBuffer == 0) {
+        static constexpr std::array<Vec2f, 6> corners = {{
+            Vec2f(0.0f, 0.0f), Vec2f(0.0f, 1.0f), Vec2f(1.0f, 1.0f),
+            Vec2f(0.0f, 0.0f), Vec2f(1.0f, 1.0f), Vec2f(1.0f, 0.0f)
+        }};
+        glGenBuffers(1, &_vegetationQuadBuffer);
+        glBindBuffer(GL_ARRAY_BUFFER, _vegetationQuadBuffer);
+        glBufferData(GL_ARRAY_BUFFER, sizeof(corners), corners.data(), GL_STATIC_DRAW);
+        glBindBuffer(GL_ARRAY_BUFFER, 0);
     }
 
-    if (!_billboardBuffer) {
-        _billboardBuffer.reset(GL_DYNAMIC_DRAW,
-            &BillboardVertex::pos,
-            &BillboardVertex::texuv,
-            &BillboardVertex::color,
-            &BillboardVertex::screenspace,
-            &BillboardVertex::texid,
-            &BillboardVertex::paletteId);
+    glGenVertexArrays(1, &region.vao);
+    glGenBuffers(1, &region.vbo);
+    glBindVertexArray(region.vao);
+
+    glBindBuffer(GL_ARRAY_BUFFER, _vegetationQuadBuffer);
+    glEnableVertexAttribArray(0);
+    glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, sizeof(Vec2f), nullptr);
+
+    glBindBuffer(GL_ARRAY_BUFFER, region.vbo);
+    glBufferData(GL_ARRAY_BUFFER, instances.size() * sizeof(VegetationInstance), instances.data(), GL_STATIC_DRAW);
+
+    auto setInstanceAttribute = [&](GLuint location, GLint size, size_t offset) {
+        glEnableVertexAttribArray(location);
+        glVertexAttribPointer(location, size, GL_FLOAT, GL_FALSE, sizeof(VegetationInstance),
+                              reinterpret_cast<const void *>(offset));
+        glVertexAttribDivisor(location, 1);
+    };
+    setInstanceAttribute(1, 3, offsetof(VegetationInstance, pos));
+    setInstanceAttribute(2, 1, offsetof(VegetationInstance, halfWidth));
+    setInstanceAttribute(3, 1, offsetof(VegetationInstance, height));
+    setInstanceAttribute(4, 1, offsetof(VegetationInstance, scale));
+    setInstanceAttribute(5, 2, offsetof(VegetationInstance, atlasOrigin));
+    setInstanceAttribute(6, 2, offsetof(VegetationInstance, atlasSize));
+    setInstanceAttribute(7, 1, offsetof(VegetationInstance, paletteId));
+
+    glBindVertexArray(0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    region.instanceCount = static_cast<GLsizei>(instances.size());
+}
+
+void OpenGLRenderer::ClearVegetationRegions() {
+    releaseVegetationRegions();
+}
+
+void OpenGLRenderer::releaseVegetationRegions() {
+    for (VegetationRegionBuffer &region : _vegetationRegions) {
+        if (region.vao != 0)
+            glDeleteVertexArrays(1, &region.vao);
+        if (region.vbo != 0)
+            glDeleteBuffers(1, &region.vbo);
+    }
+    _vegetationRegions.clear();
+    if (_vegetationQuadBuffer != 0) {
+        glDeleteBuffers(1, &_vegetationQuadBuffer);
+        _vegetationQuadBuffer = 0;
+    }
+    if (_vegetationLightsTexture != 0) {
+        glDeleteTextures(1, &_vegetationLightsTexture);
+        _vegetationLightsTexture = 0;
+    }
+}
+
+void OpenGLRenderer::DrawVegetation(std::span<const VegetationRegionDraw> regions, Ptr<GraphicsImage> atlas) {
+    if (regions.empty() || !atlas || _vegetationRegions.empty())
+        return;
+
+    const float maxDistance = engine->config->graphics.VegetationDistance.value();
+
+    std::array<float, VEGETATION_LIGHT_TEXTURE_WIDTH * VEGETATION_LIGHT_TEXTURE_HEIGHT * 4> lightData{};
+    int lightCount = 0;
+    auto addLight = [&](const Vec3f &pos, int radius) {
+        if (lightCount >= VEGETATION_MAX_LIGHTS)
+            return;
+        float *entry = lightData.data() + lightCount * 4;
+        entry[0] = pos.x;
+        entry[1] = pos.y;
+        entry[2] = pos.z;
+        entry[3] = static_cast<float>(radius);
+        lightCount++;
+    };
+    if (pMobileLightsStack) {
+        for (unsigned i = 0; i < pMobileLightsStack->uNumLightsActive; i++)
+            addLight(pMobileLightsStack->pLights[i].vPosition, pMobileLightsStack->pLights[i].uRadius);
+    }
+    if (pStationaryLightsStack) {
+        for (unsigned i = 0; i < pStationaryLightsStack->uNumLightsActive; i++)
+            addLight(pStationaryLightsStack->pLights[i].vPosition, pStationaryLightsStack->pLights[i].uRadius);
     }
 
-    _billboardBuffer.update(_billboardVertices);
-    _billboardBuffer.bind();
+    glActiveTexture(GL_TEXTURE0 + VEGETATION_LIGHT_TEXTURE_UNIT);
+    if (_vegetationLightsTexture == 0) {
+        glGenTextures(1, &_vegetationLightsTexture);
+        glBindTexture(GL_TEXTURE_2D, _vegetationLightsTexture);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, VEGETATION_LIGHT_TEXTURE_WIDTH, VEGETATION_LIGHT_TEXTURE_HEIGHT,
+                     0, GL_RGBA, GL_FLOAT, nullptr);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    }
+    glBindTexture(GL_TEXTURE_2D, _vegetationLightsTexture);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, VEGETATION_LIGHT_TEXTURE_WIDTH, VEGETATION_LIGHT_TEXTURE_HEIGHT,
+                    GL_RGBA, GL_FLOAT, lightData.data());
 
     _set_ortho_projection(1);
     _set_ortho_modelview();
@@ -2300,22 +2397,37 @@ void OpenGLRenderer::DrawVegetation() {
     glBindTexture(GL_TEXTURE_2D, paltex2D);
     glActiveTexture(GL_TEXTURE0);
 
-    BillboardUniforms uniforms;
+    VegetationUniforms uniforms;
     uniforms.projection = projmat;
     uniforms.view = viewmat;
+    uniforms.cameraRotation = pCamera3D->ViewMatrix;
+    uniforms.cameraPos = Vec3f(pCamera3D->vCameraPos.x, pCamera3D->vCameraPos.y, pCamera3D->vCameraPos.z);
+    uniforms.viewportCenter = Vec2f(pViewport.center().x, pViewport.center().y);
+    uniforms.viewPlaneDist = pCamera3D->ViewPlaneDistPixels;
+    uniforms.nearClip = pCamera3D->GetNearClip();
+    uniforms.farClip = pCamera3D->GetFarClip();
+    uniforms.maxDistance = maxDistance;
+    uniforms.fadeStart = maxDistance * (1.0f - OutdoorVegetation::fadeFraction);
     uniforms.fog = fog;
     uniforms.gamma = gamma;
     uniforms.paltex2D = PALETTE_TEXTURE_UNIT;
+    uniforms.texture0 = 0;
+    uniforms.lightData = VEGETATION_LIGHT_TEXTURE_UNIT;
+    uniforms.tintArmageddon = pParty->armageddon_timer ? 1 : 0;
+    bool isNight = pWeather->bNight;
+    if (engine->IsUnderwater())
+        isNight = false;
+    uniforms.tintNight = isNight ? 1 : 0;
+    uniforms.tintUnderwater = engine->IsUnderwater() ? 1 : 0;
+    uniforms.fogDensity = pOutdoor->fFogDensity;
+    uniforms.maxTerrainDimming = pOutdoor->max_terrain_dimming_level;
+    uniforms.underwaterColor = Vec3f(colorTable.Topaz.r, colorTable.Topaz.g, colorTable.Topaz.b);
+    uniforms.lightCount = lightCount;
     uniforms.submit(vegetationshader);
 
-    glBindTexture(GL_TEXTURE_2D, atlasId);
-    if (_billboardVertices.front().paletteId) {
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    } else {
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    }
+    glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(atlas->renderId().value()));
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
 
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -2325,13 +2437,21 @@ void OpenGLRenderer::DrawVegetation() {
     glDepthFunc(GL_LESS);
     glDepthMask(GL_TRUE);
 
-    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(_billboardVertices.size()));
-    drawcalls++;
+    for (const VegetationRegionDraw &entry : regions) {
+        if (entry.region >= _vegetationRegions.size())
+            continue;
+        const VegetationRegionBuffer &region = _vegetationRegions[entry.region];
+        if (region.vao == 0 || region.instanceCount == 0 || entry.instanceCount == 0)
+            continue;
+        GLsizei count = static_cast<GLsizei>(
+            std::min(entry.instanceCount, static_cast<size_t>(region.instanceCount)));
+        glBindVertexArray(region.vao);
+        glDrawArraysInstanced(GL_TRIANGLES, 0, 6, count);
+        drawcalls++;
+    }
 
+    glBindVertexArray(0);
     vegetationshader.unuse();
-    _billboardBuffer.unbind();
-    _billboardVertices.clear();
-    _vegetationBillboards.clear();
 
     glDepthFunc(GL_LEQUAL);
 }
@@ -4196,6 +4316,7 @@ bool OpenGLRenderer::Reinitialize(bool firstInit) {
         if (pOutdoor) {
             pOutdoor->vegetation.releaseAtlasRenderId();
             pOutdoor->vegetation.releaseCanopyRenderId();
+            pOutdoor->vegetation.releaseRegionBuffers();
         }
         ReleaseTerrain();
         ReleaseBSP();

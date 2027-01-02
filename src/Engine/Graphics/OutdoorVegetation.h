@@ -6,6 +6,8 @@
 #include <string_view>
 #include <vector>
 
+#include "Engine/Graphics/Renderer/Renderer.h"
+
 #include "Library/Geometry/Rect.h"
 #include "Library/Geometry/Vec.h"
 
@@ -61,9 +63,14 @@ class OutdoorVegetation {
     void releaseCanopyRenderId();
 
     /**
+     * Releases the GPU buffers of the vegetation regions. They are uploaded again on the next draw.
+     */
+    void releaseRegionBuffers();
+
+    /**
      * Draws the visible plants within `graphics.vegetation_distance`, nearest regions first. With the atlas built,
-     * the plants are drawn in their own pass before the common billboards. Otherwise they are added to the common
-     * billboards of the current frame.
+     * the visible regions are drawn from their fixed buffers in the vegetation pass before the common billboards.
+     * Otherwise the plants are added to the common billboards of the current frame.
      */
     void draw();
 
@@ -104,10 +111,17 @@ class OutdoorVegetation {
         bool mirrored = false;
     };
 
+    struct SubRegion {
+        Vec3f center;
+        float radius = 0.0f;
+        int plantCount = 0;
+    };
+
     struct Region {
         Vec3f center;
         float radius = 0.0f;
         std::vector<Plant> plants;
+        std::vector<SubRegion> subRegions;
     };
 
     /**
@@ -136,13 +150,34 @@ class OutdoorVegetation {
      */
     void loadCanopy(const OutdoorTerrain &terrain, std::string_view stem);
 
+    /**
+     * Splits every region into bounds of 4 x 4 terrain cells used to count visible plants.
+     */
+    void buildSubRegions();
+
+    /**
+     * Uploads the plants of every region into the renderer. Requires the atlas to be built.
+     */
+    void buildRegionBuffers();
+
+    /**
+     * Computes the bounding sphere of the given plants.
+     *
+     * @param plants                    Plants to bound.
+     * @param[out] center               Center of the bounding sphere.
+     * @param[out] radius               Radius of the bounding sphere.
+     */
+    void computeBounds(const std::vector<Plant> &plants, Vec3f *center, float *radius) const;
+
     std::vector<Species> _species;
     std::vector<Region> _regions;
     std::vector<size_t> _regionOrder;
+    std::vector<VegetationRegionDraw> _drawList;
     std::unique_ptr<GraphicsImage> _atlas;
     std::unique_ptr<GraphicsImage> _canopyTexture;
     std::vector<CanopyVertex> _canopyVertices;
     std::vector<CanopyBlock> _canopyBlocks;
     uint64_t _canopyRevision = 0;
+    bool _regionBuffersDirty = false;
     bool _limitReported = false;
 };

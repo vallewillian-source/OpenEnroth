@@ -27,7 +27,6 @@ void BaseRenderer::Initialize() {
 
 void BaseRenderer::BeginScene3D() {
     numBillboardsD3D = 0;
-    _vegetationBillboards.clear();
 }
 
 void BaseRenderer::BeginPausedScene3D() {
@@ -207,24 +206,10 @@ bool BaseRenderer::AddSceneryBillboard(Ptr<GraphicsImage> sprite, int palette, c
     return true;
 }
 
-bool BaseRenderer::AddVegetationBillboard(Ptr<GraphicsImage> sprite, int palette, const Vec3f &pos, const Vec2f &scale,
-                                          BillboardFlags flags, Ptr<GraphicsImage> texture, const Rectf &textureRect) {
-    assert(sprite != nullptr);
-    assert(texture != nullptr);
+void BaseRenderer::SetVegetationRegion(size_t region, std::span<const VegetationInstance> instances) {
+}
 
-    std::optional<RenderBillboard> billboard = pCamera3D->projectSprite(sprite, pos, scale);
-    if (!billboard)
-        return false;
-
-    billboard->uPaletteId = palette;
-    billboard->flags = flags;
-
-    _vegetationBillboards.emplace_back();
-    RenderBillboardD3D *added = &_vegetationBillboards.back();
-    fillBillboard(added, &billboard.value(), -1);
-    added->texture = texture;
-    added->textureRect = textureRect;
-    return true;
+void BaseRenderer::ClearVegetationRegions() {
 }
 
 void BaseRenderer::MakeParticleBillboardAndPush(const Particle& p) {
@@ -347,8 +332,7 @@ void BaseRenderer::DoRenderBillboards_D3D() {
     SortBillboards();
 }
 
-void BaseRenderer::DrawVegetation() {
-    _vegetationBillboards.clear();
+void BaseRenderer::DrawVegetation(std::span<const VegetationRegionDraw> regions, Ptr<GraphicsImage> atlas) {
 }
 
 Sizei BaseRenderer::GetRenderDimensions() {

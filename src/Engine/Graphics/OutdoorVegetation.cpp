@@ -37,6 +37,7 @@ static constexpr size_t speciesRecordSize = 16;
 static constexpr size_t plantRecordSize = 12;
 static constexpr uint8_t plantFlagMirrored = 0x1;
 static constexpr double regionSize = 16 * 512.0; // 16 x 16 terrain cells.
+static constexpr double subRegionSize = regionSize / 4; // 4 x 4 terrain cells inside a region.
 static constexpr float baseSink = 16.0f; // Sinks the base so plants do not float on slopes.
 static constexpr int maxVegetationBillboards = 4600; // Without the atlas, plants share the MAX_BILLBOARDS_D3D billboards.
 static constexpr int maxAtlasVegetationBillboards = 14000;
@@ -114,12 +115,16 @@ void OutdoorVegetation::clear() {
     _species.clear();
     _regions.clear();
     _regionOrder.clear();
+    _drawList.clear();
     _atlas.reset();
     _canopyTexture.reset();
     _canopyVertices.clear();
     _canopyBlocks.clear();
     _canopyRevision++;
+    _regionBuffersDirty = false;
     _limitReported = false;
+    if (render)
+        render->ClearVegetationRegions();
 }
 
 void OutdoorVegetation::releaseAtlasRenderId() {
@@ -130,6 +135,13 @@ void OutdoorVegetation::releaseAtlasRenderId() {
 void OutdoorVegetation::releaseCanopyRenderId() {
     if (_canopyTexture)
         _canopyTexture->releaseRenderId();
+}
+
+void OutdoorVegetation::releaseRegionBuffers() {
+    if (render)
+        render->ClearVegetationRegions();
+    _drawList.clear();
+    _regionBuffersDirty = _atlas != nullptr && !_regions.empty();
 }
 
 bool OutdoorVegetation::loadData(const Blob &blob, const OutdoorTerrain &terrain, std::string_view filename) {
@@ -232,43 +244,17 @@ bool OutdoorVegetation::loadData(const Blob &blob, const OutdoorTerrain &terrain
         region.plants.reserve(end - begin);
         for (size_t i = begin; i < end; i++)
             region.plants.push_back(pending[i].plant);
-
-        float minX = std::numeric_limits<float>::max();
-        float minY = std::numeric_limits<float>::max();
-        float minZ = std::numeric_limits<float>::max();
-        float maxX = std::numeric_limits<float>::lowest();
-        float maxY = std::numeric_limits<float>::lowest();
-        float maxZ = std::numeric_limits<float>::lowest();
-        for (const Plant &plant : region.plants) {
-            const Species &species = _species[plant.species];
-            float halfWidth = 0.5f * plant.scale * species.width;
-            float height = plant.scale * species.height;
-            minX = std::min(minX, plant.pos.x - halfWidth);
-            maxX = std::max(maxX, plant.pos.x + halfWidth);
-            minY = std::min(minY, plant.pos.y - halfWidth);
-            maxY = std::max(maxY, plant.pos.y + halfWidth);
-            minZ = std::min(minZ, plant.pos.z);
-            maxZ = std::max(maxZ, plant.pos.z + height);
-        }
-        region.center = Vec3f((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f);
-
-        float radiusSquared = 0.0f;
-        for (const Plant &plant : region.plants) {
-            const Species &species = _species[plant.species];
-            float halfWidth = 0.5f * plant.scale * species.width;
-            float height = plant.scale * species.height;
-            float horizontal = horizontalDistance(plant.pos, region.center) + halfWidth;
-            float vertical = std::max(std::abs(plant.pos.z - region.center.z),
-                                      std::abs(plant.pos.z + height - region.center.z));
-            radiusSquared = std::max(radiusSquared, horizontal * horizontal + vertical * vertical);
-        }
-        region.radius = std::sqrt(radiusSquared);
+        computeBounds(region.plants, &region.center, &region.radius);
         _regions.push_back(std::move(region));
         begin = end;
     }
 
-    if (!_species.empty() && engine->config->graphics.VegetationAtlas.value())
-        buildAtlas(filename);
+    if (!_species.empty() && engine->config->graphics.VegetationAtlas.value()) {
+        if (buildAtlas(filename)) {
+            buildSubRegions();
+            buildRegionBuffers();
+        }
+    }
 
     return true;
 }
@@ -534,6 +520,89 @@ void OutdoorVegetation::loadCanopy(const OutdoorTerrain &terrain, std::string_vi
     _canopyRevision++;
 }
 
+void OutdoorVegetation::buildSubRegions() {
+    for (Region &region : _regions) {
+        int regionX = static_cast<int>(std::floor(region.plants[0].pos.x / regionSize));
+        int regionY = static_cast<int>(std::floor(region.plants[0].pos.y / regionSize));
+        std::array<std::vector<Plant>, 16> cellPlants;
+        for (const Plant &plant : region.plants) {
+            int cellX = static_cast<int>(std::floor(plant.pos.x / subRegionSize)) - regionX * 4;
+            int cellY = static_cast<int>(std::floor(plant.pos.y / subRegionSize)) - regionY * 4;
+            assert(cellX >= 0 && cellX < 4 && cellY >= 0 && cellY < 4);
+            cellPlants[cellY * 4 + cellX].push_back(plant);
+        }
+        for (const std::vector<Plant> &plants : cellPlants) {
+            if (plants.empty())
+                continue;
+            SubRegion subRegion;
+            computeBounds(plants, &subRegion.center, &subRegion.radius);
+            subRegion.plantCount = static_cast<int>(plants.size());
+            region.subRegions.push_back(subRegion);
+        }
+    }
+}
+
+void OutdoorVegetation::buildRegionBuffers() {
+    assert(render != nullptr);
+
+    render->ClearVegetationRegions();
+    std::vector<VegetationInstance> instances;
+    for (size_t regionIndex = 0; regionIndex < _regions.size(); regionIndex++) {
+        const Region &region = _regions[regionIndex];
+        instances.clear();
+        instances.reserve(region.plants.size());
+        for (const Plant &plant : region.plants) {
+            const Species &species = _species[plant.species];
+            VegetationInstance instance;
+            instance.pos = plant.pos;
+            instance.halfWidth = static_cast<float>(species.sprite->width() / 2);
+            if (plant.mirrored)
+                instance.halfWidth = -instance.halfWidth;
+            instance.height = static_cast<float>(species.sprite->height());
+            instance.scale = plant.scale;
+            instance.atlasOrigin = Vec2f(species.textureRect.x, species.textureRect.y);
+            instance.atlasSize = Vec2f(species.textureRect.w, species.textureRect.h);
+            instance.paletteId = static_cast<float>(species.paletteId);
+            instances.push_back(instance);
+        }
+        render->SetVegetationRegion(regionIndex, instances);
+    }
+    _regionBuffersDirty = false;
+}
+
+void OutdoorVegetation::computeBounds(const std::vector<Plant> &plants, Vec3f *center, float *radius) const {
+    float minX = std::numeric_limits<float>::max();
+    float minY = std::numeric_limits<float>::max();
+    float minZ = std::numeric_limits<float>::max();
+    float maxX = std::numeric_limits<float>::lowest();
+    float maxY = std::numeric_limits<float>::lowest();
+    float maxZ = std::numeric_limits<float>::lowest();
+    for (const Plant &plant : plants) {
+        const Species &species = _species[plant.species];
+        float halfWidth = 0.5f * plant.scale * species.width;
+        float height = plant.scale * species.height;
+        minX = std::min(minX, plant.pos.x - halfWidth);
+        maxX = std::max(maxX, plant.pos.x + halfWidth);
+        minY = std::min(minY, plant.pos.y - halfWidth);
+        maxY = std::max(maxY, plant.pos.y + halfWidth);
+        minZ = std::min(minZ, plant.pos.z);
+        maxZ = std::max(maxZ, plant.pos.z + height);
+    }
+    *center = Vec3f((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, (minZ + maxZ) * 0.5f);
+
+    float radiusSquared = 0.0f;
+    for (const Plant &plant : plants) {
+        const Species &species = _species[plant.species];
+        float halfWidth = 0.5f * plant.scale * species.width;
+        float height = plant.scale * species.height;
+        float horizontal = horizontalDistance(plant.pos, *center) + halfWidth;
+        float vertical = std::max(std::abs(plant.pos.z - center->z),
+                                  std::abs(plant.pos.z + height - center->z));
+        radiusSquared = std::max(radiusSquared, horizontal * horizontal + vertical * vertical);
+    }
+    *radius = std::sqrt(radiusSquared);
+}
+
 void OutdoorVegetation::draw() {
     const float maxDistance = engine->config->graphics.VegetationDistance.value();
     if (maxDistance <= 0.0f || _regions.empty())
@@ -547,6 +616,50 @@ void OutdoorVegetation::draw() {
         return horizontalDistanceSquared(_regions[left].center, camera) <
                horizontalDistanceSquared(_regions[right].center, camera);
     });
+
+    if (_atlas) {
+        if (_regionBuffersDirty)
+            buildRegionBuffers();
+
+        _drawList.clear();
+        const int maxPlants = maxAtlasVegetationBillboards;
+        int remaining = maxPlants;
+        bool limitReached = false;
+
+        for (size_t regionIndex : _regionOrder) {
+            const Region &region = _regions[regionIndex];
+            if (horizontalDistance(region.center, camera) - region.radius > maxDistance)
+                continue;
+            if (!IsSphereInFrustum(region.center, region.radius))
+                continue;
+
+            int count = 0;
+            for (const SubRegion &subRegion : region.subRegions) {
+                if (horizontalDistance(subRegion.center, camera) - subRegion.radius > maxDistance)
+                    continue;
+                if (!IsSphereInFrustum(subRegion.center, subRegion.radius))
+                    continue;
+                count += subRegion.plantCount;
+            }
+            if (count <= 0)
+                continue;
+            if (count > remaining) {
+                limitReached = true;
+                break;
+            }
+
+            _drawList.push_back({regionIndex, region.plants.size()});
+            remaining -= count;
+        }
+
+        if (limitReached && !_limitReported) {
+            _limitReported = true;
+            MM_WARNING("Vegetation billboard limit of {} reached, some plants are not drawn", maxPlants);
+        }
+        if (!_drawList.empty())
+            render->DrawVegetation(_drawList, _atlas.get());
+        return;
+    }
 
     const float fadeStart = maxDistance * (1.0f - fadeFraction);
     const int maxPlants = _atlas ? maxAtlasVegetationBillboards : maxVegetationBillboards;
@@ -586,19 +699,8 @@ void OutdoorVegetation::draw() {
             BillboardFlags flags;
             if (plant.mirrored)
                 flags |= BILLBOARD_MIRRORED;
-            bool added = false;
-            if (_atlas) {
-                added = render->AddVegetationBillboard(species.sprite, species.paletteId, plant.pos,
-                                                       Vec2f(scale, scale), flags, _atlas.get(), species.textureRect);
-            } else {
-                added = render->AddSceneryBillboard(species.sprite, species.paletteId, plant.pos, Vec2f(scale, scale),
-                                                    flags);
-            }
-            if (added)
+            if (render->AddSceneryBillboard(species.sprite, species.paletteId, plant.pos, Vec2f(scale, scale), flags))
                 drawn++;
         }
     }
-
-    if (_atlas)
-        render->DrawVegetation();
 }
