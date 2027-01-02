@@ -32,6 +32,7 @@
 
 #include "Io/KeyboardController.h"
 #include "Io/GamepadController.h"
+#include "Io/GamepadInputRouter.h"
 
 #include "Library/Environment/Interface/Environment.h"
 #include "Library/Platform/Application/PlatformApplication.h"
@@ -188,6 +189,7 @@ void GameStarter::initialize() {
 
     // Init io.
     ::keyboardActionMapping = std::make_shared<Io::KeyboardActionMapping>(_config);;
+    ::gamepadInputRouter = std::make_shared<GamepadInputRouter>(_config);
     ::keyboardInputHandler = std::make_shared<Io::KeyboardInputHandler>(
         _application->component<KeyboardController>(),
         _application->component<GamepadController>(),

@@ -4,6 +4,7 @@
 #include <string>
 
 #include "SdlPlatformSharedState.h"
+#include "SdlEnumTranslation.h"
 
 SdlGamepad::SdlGamepad(SdlPlatformSharedState *state, SDL_Gamepad *gamepad, SDL_JoystickID id): _state(state), _gamepad(gamepad), _id(id) {
     assert(state);
@@ -27,4 +28,16 @@ std::string SdlGamepad::serial() const {
     if (serial != NULL)
         return serial;
     return {};
+}
+
+PlatformGamepadType SdlGamepad::type() const {
+    return translateSdlGamepadType(SDL_GetGamepadType(_gamepad));
+}
+
+PlatformGamepadButtonLabel SdlGamepad::buttonLabel(PlatformKey button) const {
+    SDL_GamepadButton sdlButton = translatePlatformGamepadButton(button);
+    if (sdlButton == SDL_GAMEPAD_BUTTON_INVALID)
+        return PlatformGamepadButtonLabel::GAMEPAD_LABEL_UNKNOWN;
+
+    return translateSdlGamepadButtonLabel(SDL_GetGamepadButtonLabelForType(SDL_GetGamepadType(_gamepad), sdlButton));
 }

@@ -166,6 +166,58 @@ PlatformKey translateSdlGamepadAxis(SDL_GamepadAxis axis) {
     }
 }
 
+PlatformGamepadType translateSdlGamepadType(SDL_GamepadType type) {
+    switch (type) {
+    case SDL_GAMEPAD_TYPE_STANDARD:                 return PlatformGamepadType::GAMEPAD_TYPE_STANDARD;
+    case SDL_GAMEPAD_TYPE_XBOX360:                  return PlatformGamepadType::GAMEPAD_TYPE_XBOX360;
+    case SDL_GAMEPAD_TYPE_XBOXONE:                  return PlatformGamepadType::GAMEPAD_TYPE_XBOXONE;
+    case SDL_GAMEPAD_TYPE_PS3:                      return PlatformGamepadType::GAMEPAD_TYPE_PS3;
+    case SDL_GAMEPAD_TYPE_PS4:                      return PlatformGamepadType::GAMEPAD_TYPE_PS4;
+    case SDL_GAMEPAD_TYPE_PS5:                      return PlatformGamepadType::GAMEPAD_TYPE_PS5;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:      return PlatformGamepadType::GAMEPAD_TYPE_SWITCH_PRO;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:  return PlatformGamepadType::GAMEPAD_TYPE_SWITCH_JOYCON_LEFT;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT: return PlatformGamepadType::GAMEPAD_TYPE_SWITCH_JOYCON_RIGHT;
+    case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:  return PlatformGamepadType::GAMEPAD_TYPE_SWITCH_JOYCON_PAIR;
+    default:                                        return PlatformGamepadType::GAMEPAD_TYPE_UNKNOWN;
+    }
+}
+
+PlatformGamepadButtonLabel translateSdlGamepadButtonLabel(SDL_GamepadButtonLabel label) {
+    switch (label) {
+    case SDL_GAMEPAD_BUTTON_LABEL_A:        return PlatformGamepadButtonLabel::GAMEPAD_LABEL_A;
+    case SDL_GAMEPAD_BUTTON_LABEL_B:        return PlatformGamepadButtonLabel::GAMEPAD_LABEL_B;
+    case SDL_GAMEPAD_BUTTON_LABEL_X:        return PlatformGamepadButtonLabel::GAMEPAD_LABEL_X;
+    case SDL_GAMEPAD_BUTTON_LABEL_Y:        return PlatformGamepadButtonLabel::GAMEPAD_LABEL_Y;
+    case SDL_GAMEPAD_BUTTON_LABEL_CROSS:    return PlatformGamepadButtonLabel::GAMEPAD_LABEL_CROSS;
+    case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE:   return PlatformGamepadButtonLabel::GAMEPAD_LABEL_CIRCLE;
+    case SDL_GAMEPAD_BUTTON_LABEL_SQUARE:   return PlatformGamepadButtonLabel::GAMEPAD_LABEL_SQUARE;
+    case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE: return PlatformGamepadButtonLabel::GAMEPAD_LABEL_TRIANGLE;
+    default:                                return PlatformGamepadButtonLabel::GAMEPAD_LABEL_UNKNOWN;
+    }
+}
+
+SDL_GamepadButton translatePlatformGamepadButton(PlatformKey key) {
+    switch (key) {
+    case PlatformKey::KEY_GAMEPAD_A:    return SDL_GAMEPAD_BUTTON_SOUTH;
+    case PlatformKey::KEY_GAMEPAD_B:    return SDL_GAMEPAD_BUTTON_EAST;
+    case PlatformKey::KEY_GAMEPAD_X:    return SDL_GAMEPAD_BUTTON_WEST;
+    case PlatformKey::KEY_GAMEPAD_Y:    return SDL_GAMEPAD_BUTTON_NORTH;
+    case PlatformKey::KEY_GAMEPAD_LEFT:  return SDL_GAMEPAD_BUTTON_DPAD_LEFT;
+    case PlatformKey::KEY_GAMEPAD_RIGHT: return SDL_GAMEPAD_BUTTON_DPAD_RIGHT;
+    case PlatformKey::KEY_GAMEPAD_UP:    return SDL_GAMEPAD_BUTTON_DPAD_UP;
+    case PlatformKey::KEY_GAMEPAD_DOWN:  return SDL_GAMEPAD_BUTTON_DPAD_DOWN;
+    case PlatformKey::KEY_GAMEPAD_L1:    return SDL_GAMEPAD_BUTTON_LEFT_SHOULDER;
+    case PlatformKey::KEY_GAMEPAD_R1:    return SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER;
+    case PlatformKey::KEY_GAMEPAD_L3:    return SDL_GAMEPAD_BUTTON_LEFT_STICK;
+    case PlatformKey::KEY_GAMEPAD_R3:    return SDL_GAMEPAD_BUTTON_RIGHT_STICK;
+    case PlatformKey::KEY_GAMEPAD_START: return SDL_GAMEPAD_BUTTON_START;
+    case PlatformKey::KEY_GAMEPAD_BACK:  return SDL_GAMEPAD_BUTTON_BACK;
+    case PlatformKey::KEY_GAMEPAD_GUIDE: return SDL_GAMEPAD_BUTTON_GUIDE;
+    case PlatformKey::KEY_GAMEPAD_TOUCHPAD: return SDL_GAMEPAD_BUTTON_TOUCHPAD;
+    default:                            return SDL_GAMEPAD_BUTTON_INVALID;
+    }
+}
+
 PlatformModifiers translateSdlMods(uint16_t mods) {
     PlatformModifiers result;
     if (static_cast<bool>(mods & SDL_KMOD_SHIFT) ^ static_cast<bool>(mods & SDL_KMOD_CAPS))

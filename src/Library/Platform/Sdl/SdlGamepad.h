@@ -15,6 +15,8 @@ class SdlGamepad: public PlatformGamepad {
 
     virtual std::string model() const override;
     virtual std::string serial() const override;
+    virtual PlatformGamepadType type() const override;
+    virtual PlatformGamepadButtonLabel buttonLabel(PlatformKey button) const override;
 
     SDL_JoystickID id() {
         return _id;

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include "Application/GameConfig.h"
 
@@ -20,6 +21,7 @@
 
 #include "Utility/Math/TrigLut.h"
 
+#include "GamepadInputRouter.h"
 #include "InputEnumFunctions.h"
 #include "Mouse.h"
 
@@ -66,7 +68,7 @@ static bool PartyMove(PartyAction direction) {
 void Io::KeyboardInputHandler::updateAnalogInput(bool isPaused) {
     _analogInput = AnalogInput();
 
-    if (isPaused || current_screen_type != SCREEN_GAME) {
+    if (isPaused || current_screen_type != SCREEN_GAME || (engine && engine->isOverlayOpen())) {
         _lookRemainderYaw = 0.0f;
         _lookRemainderPitch = 0.0f;
         return;
@@ -148,6 +150,9 @@ void Io::KeyboardInputHandler::GenerateActions(bool isPaused) {
     }
     currentAnalogInput = _analogInput;
 
+    if (modernNavigation && gamepadInputRouter)
+        gamepadInputRouter->updateContext();
+
     auto isActionTriggered = [&](InputAction action, Duration *repeatTimer, bool *resetTimer, auto *inputController) {
         bool isTriggered = false;
         for (PlatformKey key : {actionMapping->keyFor(action), actionMapping->gamepadKeyFor(action)}) {
@@ -186,6 +191,33 @@ void Io::KeyboardInputHandler::GenerateActions(bool isPaused) {
         return isTriggered;
     };
 
+    auto isControllerActionTriggered = [&](InputAction action, Duration *repeatTimer, bool *resetTimer) {
+        bool isTriggered = false;
+        switch (triggerModeForInputAction(action)) {
+        default: assert(false); [[fallthrough]];
+        case TRIGGER_ONCE:
+            isTriggered = gamepadInputRouter->isActionPressedThisFrame(action);
+            break;
+        case TRIGGER_CONTINUOUSLY:
+            isTriggered = gamepadInputRouter->isActionDownThisFrame(action);
+            break;
+        case TRIGGER_WITH_KEYREPEAT:
+            if (gamepadInputRouter->isActionDownThisFrame(action)) {
+                if (gamepadInputRouter->isActionPressedThisFrame(action)) {
+                    isTriggered = true;
+                } else {
+                    *resetTimer = false;
+                }
+                if (*repeatTimer >= DELAY_TOGGLE_TIME_FIRST) {
+                    isTriggered = true;
+                    *repeatTimer -= DELAY_TOGGLE_TIME_PERIOD;
+                }
+            }
+            break;
+        }
+        return isTriggered;
+    };
+
     for (InputAction action : allInputActions()) {
         Duration &repeatTimer = _repeatTimers[action];
         bool resetTimer = true;
@@ -195,6 +227,12 @@ void Io::KeyboardInputHandler::GenerateActions(bool isPaused) {
         if (!isTriggered && !modernNavigation)
             isTriggered = isActionTriggered(action, &repeatTimer, &resetTimer, gamepadController);
 
+        bool triggeredByController = false;
+        if (!isTriggered && modernNavigation && gamepadInputRouter) {
+            triggeredByController = isControllerActionTriggered(action, &repeatTimer, &resetTimer);
+            isTriggered = triggeredByController;
+        }
+
         if (resetTimer) {
             repeatTimer = gameTimer->dt();
         } else if (repeatTimer < DELAY_TOGGLE_TIME_FIRST) {
@@ -202,13 +240,18 @@ void Io::KeyboardInputHandler::GenerateActions(bool isPaused) {
         }
 
         if (isTriggered) {
+            if (action == INPUT_ACTION_NEXT_CHAR && gamepadInputRouter)
+                gamepadInputRouter->setReverseCycleLatched(triggeredByController && gamepadInputRouter->isReverseCycleDownThisFrame());
             if (isPaused) {
                 ProcessPausedAction(action);
             } else {
-                ProcessGameplayAction(action);
+                ProcessGameplayAction(action, triggeredByController);
             }
         }
     }
+
+    if (modernNavigation && gamepadInputRouter)
+        gamepadInputRouter->endFrame();
 }
 
 void Io::KeyboardInputHandler::ProcessPausedAction(InputAction action) {
@@ -230,7 +273,7 @@ void Io::KeyboardInputHandler::ProcessPausedAction(InputAction action) {
     }
 }
 
-void Io::KeyboardInputHandler::ProcessGameplayAction(InputAction action) {
+void Io::KeyboardInputHandler::ProcessGameplayAction(InputAction action, bool fromController) {
     switch (action) {
     case INPUT_ACTION_MOVE_FORWARD:
         if (current_screen_type == SCREEN_GAME)
@@ -417,6 +460,16 @@ void Io::KeyboardInputHandler::ProcessGameplayAction(InputAction action) {
         engine->config->settings.AlwaysRun.toggle();
         break;
 
+    case INPUT_ACTION_OPEN_SPELLBOOK:
+        if (fromController && current_screen_type == SCREEN_GAME)
+            engine->_messageQueue->addMessageCurrentFrame(UIMSG_SpellBookWindow, 0, 0);
+        break;
+
+    case INPUT_ACTION_REST:
+        if (fromController && current_screen_type == SCREEN_GAME)
+            engine->_messageQueue->addMessageCurrentFrame(UIMSG_RestWindow, 0, 0);
+        break;
+
     case INPUT_ACTION_ESCAPE:
         // engine->_messageQueue->addMessageCurrentFrame(UIMSG_Escape, window_SpeakInHouse != 0, 0);
         break;
@@ -455,6 +508,8 @@ void Io::KeyboardInputHandler::resetAnalogInput() {
     currentAnalogInput = AnalogInput();
     _lookRemainderYaw = 0.0f;
     _lookRemainderPitch = 0.0f;
+    if (gamepadInputRouter)
+        gamepadInputRouter->reset();
 }
 
 //----- (00459E5A) --------------------------------------------------------
@@ -551,7 +606,9 @@ bool Io::KeyboardInputHandler::IsTakeAllToggled() const {
     return keyboardController->isKeyDownThisFrame(PlatformKey::KEY_CONTROL);
 }
 
-bool Io::KeyboardInputHandler::IsAdventurerBackcycleToggled() const {
+bool Io::KeyboardInputHandler::IsAdventurerBackcycleToggled() {
+    if (gamepadInputRouter && gamepadInputRouter->consumeReverseCycleLatch())
+        return true;
     return keyboardController->isKeyDownThisFrame(PlatformKey::KEY_SHIFT);
 }
 

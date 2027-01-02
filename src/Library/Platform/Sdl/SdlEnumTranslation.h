@@ -10,6 +10,9 @@
 PlatformKey translateSdlKey(SDL_Keycode key);
 PlatformKey translateSdlGamepadButton(SDL_GamepadButton button);
 PlatformKey translateSdlGamepadAxis(SDL_GamepadAxis axis);
+PlatformGamepadType translateSdlGamepadType(SDL_GamepadType type);
+PlatformGamepadButtonLabel translateSdlGamepadButtonLabel(SDL_GamepadButtonLabel label);
+SDL_GamepadButton translatePlatformGamepadButton(PlatformKey key);
 PlatformModifiers translateSdlMods(uint16_t mods);
 PlatformMouseButton translateSdlMouseButton(uint8_t mouseButton);
 PlatformMouseButtons translateSdlMouseButtons(uint32_t mouseButtons);

@@ -183,6 +183,38 @@ enum class PlatformKey : int {
     KEY_LAST = KEY_GAMEPAD_R2,
 };
 
+/**
+ * Type of a gamepad as reported by the platform.
+ */
+enum class PlatformGamepadType {
+    GAMEPAD_TYPE_UNKNOWN = 0,
+    GAMEPAD_TYPE_STANDARD,
+    GAMEPAD_TYPE_XBOX360,
+    GAMEPAD_TYPE_XBOXONE,
+    GAMEPAD_TYPE_PS3,
+    GAMEPAD_TYPE_PS4,
+    GAMEPAD_TYPE_PS5,
+    GAMEPAD_TYPE_SWITCH_PRO,
+    GAMEPAD_TYPE_SWITCH_JOYCON_LEFT,
+    GAMEPAD_TYPE_SWITCH_JOYCON_RIGHT,
+    GAMEPAD_TYPE_SWITCH_JOYCON_PAIR,
+};
+
+/**
+ * Printed label of a gamepad button as reported by the platform.
+ */
+enum class PlatformGamepadButtonLabel {
+    GAMEPAD_LABEL_UNKNOWN = 0,
+    GAMEPAD_LABEL_A,
+    GAMEPAD_LABEL_B,
+    GAMEPAD_LABEL_X,
+    GAMEPAD_LABEL_Y,
+    GAMEPAD_LABEL_CROSS,
+    GAMEPAD_LABEL_CIRCLE,
+    GAMEPAD_LABEL_SQUARE,
+    GAMEPAD_LABEL_TRIANGLE,
+};
+
 enum class PlatformModifier : uint32_t {
     MOD_SHIFT   = 0x00000001,
     MOD_CTRL    = 0x00000002,

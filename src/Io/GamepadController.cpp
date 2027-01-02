@@ -20,6 +20,13 @@ bool GamepadController::isKeyPressedThisFrame(PlatformKey key) const {
     return _isKeyPressedThisFrame[key];
 }
 
+bool GamepadController::isKeyReleasedThisFrame(PlatformKey key) const {
+    if (key == PlatformKey::KEY_NONE)
+        return false;
+
+    return _isKeyReleasedThisFrame[key];
+}
+
 bool GamepadController::isKeyDownThisFrame(PlatformKey key) const {
     if (key == PlatformKey::KEY_NONE)
         return false;
@@ -123,8 +130,11 @@ void GamepadController::keyPress(PlatformKey key) {
 }
 
 void GamepadController::keyRelease(PlatformKey key) {
-    if (key != PlatformKey::KEY_NONE)
-        _isKeyDown[key] = false;
+    if (key == PlatformKey::KEY_NONE || !_isKeyDown[key])
+        return;
+
+    _isKeyDown[key] = false;
+    _isKeyReleasedThisFrame[key] = true;
 }
 
 void GamepadController::trackActiveGamepad(const PlatformGamepad *gamepad) {
@@ -137,12 +147,14 @@ void GamepadController::trackActiveGamepad(const PlatformGamepad *gamepad) {
 
 void GamepadController::processMessages(PlatformEventHandler *eventHandler) {
     _isKeyPressedThisFrame.fill(false);
+    _isKeyReleasedThisFrame.fill(false);
     ProxyEventLoop::processMessages(eventHandler);
 }
 
 void GamepadController::reset() {
     _isKeyDown.fill(false);
     _isKeyPressedThisFrame.fill(false);
+    _isKeyReleasedThisFrame.fill(false);
     _leftStickX = 0.0f;
     _leftStickY = 0.0f;
     _rightStickX = 0.0f;
