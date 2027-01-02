@@ -565,12 +565,13 @@ void reconstruct(const OutdoorLocation_MM7 &src, OutdoorTerrain *dst) {
 
     for (int y = 0; y < 128; y++)
         for (int x = 0; x < 128; x++)
-            dst->_heightMap[y][x] = src.heightMap[y * 128 + x];
+            dst->_heightMap[y][x] = static_cast<uint16_t>(32 * src.heightMap[y * 128 + x]);
 
     for (int y = 0; y < 127; y++)
         for (int x = 0; x < 127; x++)
             dst->_originalTileMap[y][x] = mapToGlobalTileId(baseTileIds, src.tileMap[y * 128 + x]);
 
+    dst->recalculateMaxHeight();
     dst->recalculateNormals();
     dst->recalculateTransitions(&dst->_tileMap);
 

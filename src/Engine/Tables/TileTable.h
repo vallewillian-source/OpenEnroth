@@ -33,6 +33,13 @@ class TileTable {
 
     const TileData &tile(int id) const;
 
+    /**
+     * @return                          Number of tiles in the table.
+     */
+    [[nodiscard]] int tileCount() const {
+        return static_cast<int>(_tiles.size());
+    }
+
     void addTile(TileData tileData);
 
     friend void deserialize(const Blob &src, TileTable *dst); // In TableSerialization.cpp.

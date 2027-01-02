@@ -3,17 +3,20 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 #include <span>
 #include <string_view>
 #include <vector>
 
 #include "Outdoor.h"
 #include "Engine/Objects/Decoration.h"
+#include "Engine/Tables/TileTable.h"
 
 #include "Utility/Exception.h"
 #include "Utility/Memory/Blob.h"
 
 static constexpr std::string_view largeMapMarker = "OE1567-LARGE-430";
+static constexpr std::string_view largeMapU16Marker = "OE1567-LARGE-U16";
 
 static constexpr size_t descriptionOffset = 64;
 static constexpr size_t textFieldSize = 32;
@@ -32,11 +35,19 @@ static T readAt(const Blob &blob, size_t offset) {
     return result;
 }
 
-bool isLargeOutdoorMap(const Blob &odmBlob) {
+static std::string_view descriptionOf(const Blob &odmBlob) {
     if (odmBlob.size() < descriptionOffset + textFieldSize)
-        return false;
-    std::string_view description(static_cast<const char *>(odmBlob.data()) + descriptionOffset, textFieldSize);
-    return description.starts_with(largeMapMarker);
+        return {};
+    return std::string_view(static_cast<const char *>(odmBlob.data()) + descriptionOffset, textFieldSize);
+}
+
+static bool hasU16Heights(const Blob &odmBlob) {
+    return descriptionOf(odmBlob).starts_with(largeMapU16Marker);
+}
+
+bool isLargeOutdoorMap(const Blob &odmBlob) {
+    std::string_view description = descriptionOf(odmBlob);
+    return description.starts_with(largeMapMarker) || description.starts_with(largeMapU16Marker);
 }
 
 bool readLargeOutdoorMapStart(const Blob &odmBlob, Vec3f *startPos, int *startYaw) {
@@ -58,7 +69,9 @@ void reconstructLargeOutdoorMap(const Blob &odmBlob, OutdoorLocation *dst) {
 
     size_t heightCount = static_cast<size_t>(cells + 1) * (cells + 1);
     size_t tileCount = static_cast<size_t>(cells) * cells;
-    size_t tileMapOffset = heightMapOffset + heightCount;
+    bool wideHeights = hasU16Heights(odmBlob);
+    size_t heightSize = heightCount * (wideHeights ? sizeof(uint16_t) : sizeof(uint8_t));
+    size_t tileMapOffset = heightMapOffset + heightSize;
     size_t countsOffset = tileMapOffset + tileCount * sizeof(uint16_t) + tileCount;
     if (countsOffset + 5 * sizeof(uint32_t) > odmBlob.size())
         throw Exception("Truncated large outdoor map");
@@ -66,9 +79,22 @@ void reconstructLargeOutdoorMap(const Blob &odmBlob, OutdoorLocation *dst) {
         throw Exception("Large outdoor maps must not carry models or decorations");
 
     const char *data = static_cast<const char *>(odmBlob.data());
-    std::span<const uint8_t> heights(reinterpret_cast<const uint8_t *>(data + heightMapOffset), heightCount);
+    const uint8_t *heightData = reinterpret_cast<const uint8_t *>(data + heightMapOffset);
+    std::vector<uint16_t> heights(heightCount);
+    if (wideHeights) {
+        for (size_t i = 0; i < heightCount; i++)
+            heights[i] = static_cast<uint16_t>(heightData[2 * i] | (heightData[2 * i + 1] << 8));
+    } else {
+        for (size_t i = 0; i < heightCount; i++)
+            heights[i] = static_cast<uint16_t>(heightData[i] * 32);
+    }
     std::vector<uint16_t> tiles(tileCount);
     std::memcpy(tiles.data(), data + tileMapOffset, tileCount * sizeof(uint16_t));
+    int tileTableSize = pTileTable->tileCount();
+    for (uint16_t tile : tiles) {
+        if (tile > std::numeric_limits<int16_t>::max() || tile >= tileTableSize)
+            throw Exception("Large outdoor map has tile id {} outside the tile table of {} tiles", tile, tileTableSize);
+    }
     dst->pTerrain.loadLarge(cells, heights, tiles);
 
     dst->pBModels.clear();

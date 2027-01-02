@@ -954,7 +954,9 @@ OutdoorLocation::~OutdoorLocation() {
     engine->config->graphics.SeasonsChange.removeListeners(this);
 }
 
-static constexpr float largeMapMaxFlightZ = 16000.0f;
+static float largeMapMaxZ() {
+    return std::max(16000.0f, static_cast<float>(pOutdoor->pTerrain.maxHeight()) + 5000.0f); // At least 160 m, and 50 m above the highest terrain vertex.
+}
 
 static bool freeFlightEnabled() {
     return pOutdoor && pOutdoor->pTerrain.isLargeMap();
@@ -1055,7 +1057,7 @@ void ODM_ProcessPartyActions() {
                 if (engine->IsUnderwater() || freeFlight ||
                     pParty->pPartyBuffs[PARTY_BUFF_FLY].isGM ||
                     (pParty->pCharacters[pParty->pPartyBuffs[PARTY_BUFF_FLY].caster].mana > 0 || engine->config->debug.AllMagic.value())) {
-                    float maxFlightHeight = freeFlight ? largeMapMaxFlightZ : static_cast<float>(engine->config->gameplay.MaxFlightHeight.value());
+                    float maxFlightHeight = freeFlight ? largeMapMaxZ() : static_cast<float>(engine->config->gameplay.MaxFlightHeight.value());
                     if (pParty->sPartySavedFlightZ < maxFlightHeight || partyNotTouchingFloor) {
                         pParty->bFlying = true;
                         pParty->velocity.z = 0;
@@ -1439,7 +1441,7 @@ void ODM_ProcessPartyActions() {
     }
 
     // height restriction
-    float heightLimit = pOutdoor->pTerrain.isLargeMap() ? largeMapMaxFlightZ : 8160.0f;
+    float heightLimit = pOutdoor->pTerrain.isLargeMap() ? largeMapMaxZ() : 8160.0f;
     if (pParty->pos.z > heightLimit) {
         pParty->uFallStartZ = heightLimit;
         pParty->pos.z = heightLimit;
