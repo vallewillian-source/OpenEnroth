@@ -40,8 +40,9 @@ class OutdoorVegetation {
     void releaseAtlasRenderId();
 
     /**
-     * Adds the visible plants within `graphics.vegetation_distance` to the billboards of the current frame, nearest
-     * regions first.
+     * Draws the visible plants within `graphics.vegetation_distance`, nearest regions first. With the atlas built,
+     * the plants are drawn in their own pass before the common billboards. Otherwise they are added to the common
+     * billboards of the current frame.
      */
     void draw();
 

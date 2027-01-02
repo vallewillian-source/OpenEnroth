@@ -348,8 +348,12 @@ void OutdoorVegetation::draw() {
 
     const float fadeStart = maxDistance * (1.0f - fadeFraction);
     int drawn = 0;
+    bool limitReached = false;
 
     for (size_t regionIndex : _regionOrder) {
+        if (limitReached)
+            break;
+
         const Region &region = _regions[regionIndex];
         if (horizontalDistance(region.center, camera) - region.radius > maxDistance)
             continue;
@@ -371,7 +375,8 @@ void OutdoorVegetation::draw() {
                     MM_WARNING("Vegetation billboard limit of {} reached, some plants are not drawn",
                                maxVegetationBillboards);
                 }
-                return;
+                limitReached = true;
+                break;
             }
 
             const Species &species = _species[plant.species];
@@ -379,9 +384,19 @@ void OutdoorVegetation::draw() {
             BillboardFlags flags;
             if (plant.mirrored)
                 flags |= BILLBOARD_MIRRORED;
-            if (render->AddSceneryBillboard(species.sprite, species.paletteId, plant.pos, Vec2f(scale, scale), flags,
-                                            _atlas.get(), species.textureRect))
+            bool added = false;
+            if (_atlas) {
+                added = render->AddVegetationBillboard(species.sprite, species.paletteId, plant.pos,
+                                                       Vec2f(scale, scale), flags, _atlas.get(), species.textureRect);
+            } else {
+                added = render->AddSceneryBillboard(species.sprite, species.paletteId, plant.pos, Vec2f(scale, scale),
+                                                    flags);
+            }
+            if (added)
                 drawn++;
         }
     }
+
+    if (_atlas)
+        render->DrawVegetation();
 }

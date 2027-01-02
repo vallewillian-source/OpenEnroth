@@ -2105,6 +2105,39 @@ void OpenGLRenderer::SetFogParametersGL() {
     }
 }
 
+static void appendBillboardVertices(std::vector<BillboardVertex> &vertices, const RenderBillboardD3D &billboard,
+                                    float texid, float oneon, float oneof) {
+    float oneoz = 1.0f / billboard.view_space_z;
+    float depth = (oneoz - oneon) / (oneof - oneon);
+    float blend = static_cast<float>(billboard.opacity);
+
+    const Rectf textureRect = billboard.textureRect;
+    auto texcoord = [&textureRect](const Vec2f &point) {
+        return Vec2f(textureRect.x + std::clamp(point.x, 0.01f, 0.99f) * textureRect.w,
+                     textureRect.y + std::clamp(point.y, 0.01f, 0.99f) * textureRect.h);
+    };
+
+    auto append = [&](const RenderVertexD3D3 &quad) {
+        BillboardVertex &vertex = vertices.emplace_back();
+        vertex.pos = Vec3f(quad.pos.x, quad.pos.y, depth);
+        vertex.texuv = texcoord(quad.texcoord);
+        vertex.color = quad.diffuse.toColorf();
+        vertex.screenspace = billboard.view_space_L2;
+        vertex.texid = texid;
+        vertex.blend = blend;
+        vertex.paletteId = billboard.paletteId;
+    };
+
+    append(billboard.pQuads[0]);
+    append(billboard.pQuads[1]);
+    append(billboard.pQuads[2]);
+    if (billboard.pQuads[3].pos.x != 0.0f && billboard.pQuads[3].pos.y != 0.0f && billboard.pQuads[3].pos.z != 0.0f) {
+        append(billboard.pQuads[0]);
+        append(billboard.pQuads[2]);
+        append(billboard.pQuads[3]);
+    }
+}
+
 //----- (004A1C1E) --------------------------------------------------------
 void OpenGLRenderer::DoRenderBillboards_D3D() {
     BaseRenderer::DoRenderBillboards_D3D();
@@ -2129,7 +2162,6 @@ void OpenGLRenderer::DoRenderBillboards_D3D() {
         RenderBillboardD3D* billboard = pSortedBillboardRenderListD3D[i];
 
         //int palette{ pBillboardRenderListD3D[i].PaletteID};
-        int paletteId = billboard->paletteId;
 
         if (billboard->texture) {
             auto texture = billboard->texture;
@@ -2143,81 +2175,92 @@ void OpenGLRenderer::DoRenderBillboards_D3D() {
         //    glBindTexture(GL_TEXTURE_2D, gltexid);
         //}
 
-
-        float oneoz = 1.0f / billboard->view_space_z;
-        float thisdepth = (oneoz - oneon) / (oneof - oneon);
-
-        float thisblend = static_cast<float>(billboard->opacity);
-
-        const Rectf textureRect = billboard->textureRect;
-        auto texcoord = [&textureRect](const Vec2f &point) {
-            return Vec2f(textureRect.x + std::clamp(point.x, 0.01f, 0.99f) * textureRect.w,
-                         textureRect.y + std::clamp(point.y, 0.01f, 0.99f) * textureRect.h);
-        };
-
-        // Triangle 1: vertices 0, 1, 2
-        BillboardVertex &v0 = _billboardVertices.emplace_back();
-        v0.pos = Vec3f(billboard->pQuads[0].pos.x, billboard->pQuads[0].pos.y, thisdepth);
-        v0.texuv = texcoord(billboard->pQuads[0].texcoord);
-        v0.color = billboard->pQuads[0].diffuse.toColorf();
-        v0.screenspace = billboard->view_space_L2;
-        v0.texid = gltexid;
-        v0.blend = thisblend;
-        v0.paletteId = paletteId;
-
-        BillboardVertex &v1 = _billboardVertices.emplace_back();
-        v1.pos = Vec3f(billboard->pQuads[1].pos.x, billboard->pQuads[1].pos.y, thisdepth);
-        v1.texuv = texcoord(billboard->pQuads[1].texcoord);
-        v1.color = billboard->pQuads[1].diffuse.toColorf();
-        v1.screenspace = billboard->view_space_L2;
-        v1.texid = gltexid;
-        v1.blend = thisblend;
-        v1.paletteId = paletteId;
-
-        BillboardVertex &v2 = _billboardVertices.emplace_back();
-        v2.pos = Vec3f(billboard->pQuads[2].pos.x, billboard->pQuads[2].pos.y, thisdepth);
-        v2.texuv = texcoord(billboard->pQuads[2].texcoord);
-        v2.color = billboard->pQuads[2].diffuse.toColorf();
-        v2.screenspace = billboard->view_space_L2;
-        v2.texid = gltexid;
-        v2.blend = thisblend;
-        v2.paletteId = paletteId;
-
-        // Triangle 2: vertices 0, 2, 3 (if quad has 4 vertices)
-        if (billboard->pQuads[3].pos.x != 0.0f && billboard->pQuads[3].pos.y != 0.0f && billboard->pQuads[3].pos.z != 0.0f) {
-            BillboardVertex &v3 = _billboardVertices.emplace_back();
-            v3.pos = Vec3f(billboard->pQuads[0].pos.x, billboard->pQuads[0].pos.y, thisdepth);
-            v3.texuv = texcoord(billboard->pQuads[0].texcoord);
-            v3.color = billboard->pQuads[0].diffuse.toColorf();
-            v3.screenspace = billboard->view_space_L2;
-            v3.texid = gltexid;
-            v3.blend = thisblend;
-            v3.paletteId = paletteId;
-
-            BillboardVertex &v4 = _billboardVertices.emplace_back();
-            v4.pos = Vec3f(billboard->pQuads[2].pos.x, billboard->pQuads[2].pos.y, thisdepth);
-            v4.texuv = texcoord(billboard->pQuads[2].texcoord);
-            v4.color = billboard->pQuads[2].diffuse.toColorf();
-            v4.screenspace = billboard->view_space_L2;
-            v4.texid = gltexid;
-            v4.blend = thisblend;
-            v4.paletteId = paletteId;
-
-            BillboardVertex &v5 = _billboardVertices.emplace_back();
-            v5.pos = Vec3f(billboard->pQuads[3].pos.x, billboard->pQuads[3].pos.y, thisdepth);
-            v5.texuv = texcoord(billboard->pQuads[3].texcoord);
-            v5.color = billboard->pQuads[3].diffuse.toColorf();
-            v5.screenspace = billboard->view_space_L2;
-            v5.texid = gltexid;
-            v5.blend = thisblend;
-            v5.paletteId = paletteId;
-        }
+        appendBillboardVertices(_billboardVertices, *billboard, gltexid, oneon, oneof);
     }
 
     DrawBillboards();
 
     //glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
+}
+
+void OpenGLRenderer::DrawVegetation() {
+    if (_vegetationBillboards.empty())
+        return;
+
+    std::stable_sort(_vegetationBillboards.begin(), _vegetationBillboards.end(),
+                     [](const RenderBillboardD3D &left, const RenderBillboardD3D &right) {
+                         return left.view_space_z < right.view_space_z;
+                     });
+
+    GraphicsImage *atlas = _vegetationBillboards.front().texture;
+    float atlasId = atlas->renderId().value();
+
+    float oneon = 1.0f / (pCamera3D->GetNearClip() * 2.0f);
+    float oneof = 1.0f / (pCamera3D->GetFarClip());
+    for (const RenderBillboardD3D &billboard : _vegetationBillboards) {
+        assert(billboard.texture == atlas);
+        appendBillboardVertices(_billboardVertices, billboard, atlasId, oneon, oneof);
+    }
+
+    if (!_billboardBuffer) {
+        _billboardBuffer.reset(GL_DYNAMIC_DRAW,
+            &BillboardVertex::pos,
+            &BillboardVertex::texuv,
+            &BillboardVertex::color,
+            &BillboardVertex::screenspace,
+            &BillboardVertex::texid,
+            &BillboardVertex::paletteId);
+    }
+
+    _billboardBuffer.update(_billboardVertices);
+    _billboardBuffer.bind();
+
+    _set_ortho_projection(1);
+    _set_ortho_modelview();
+
+    ensurePaletteTexture();
+
+    vegetationshader.use();
+
+    glActiveTexture(GL_TEXTURE0 + PALETTE_TEXTURE_UNIT);
+    glBindTexture(GL_TEXTURE_2D, paltex2D);
+    glActiveTexture(GL_TEXTURE0);
+
+    BillboardUniforms uniforms;
+    uniforms.projection = projmat;
+    uniforms.view = viewmat;
+    uniforms.fog = fog;
+    uniforms.gamma = gamma;
+    uniforms.paltex2D = PALETTE_TEXTURE_UNIT;
+    uniforms.submit(vegetationshader);
+
+    glBindTexture(GL_TEXTURE_2D, atlasId);
+    if (_billboardVertices.front().paletteId) {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    } else {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    }
+
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDisable(GL_CULL_FACE);
+    glEnable(GL_DEPTH_TEST);
+    // Equal depths keep the sprite drawn first, so the nearest plant wins.
+    glDepthFunc(GL_LESS);
+    glDepthMask(GL_TRUE);
+
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(_billboardVertices.size()));
+    drawcalls++;
+
+    vegetationshader.unuse();
+    _billboardBuffer.unbind();
+    _billboardVertices.clear();
+    _vegetationBillboards.clear();
+
+    glDepthFunc(GL_LEQUAL);
 }
 
 void OpenGLRenderer::ensurePaletteTexture() {
@@ -4125,6 +4168,7 @@ bool OpenGLRenderer::ReloadShaders() {
         {&lineshader,       "gllinesshader",    "Lines"},
         {&twodshader,       "gltwodshader",     "2D"},
         {&billbshader,      "glbillbshader",    "Billboards"},
+        {&vegetationshader, "glvegetationshader", "Vegetation"},
         {&decalshader,      "gldecalshader",    "Decals"},
         {&forcepershader,   "glforcepershader", "Forced perspective"},
         {&_staticModels.shader(), "glmodel",    "Static models"}

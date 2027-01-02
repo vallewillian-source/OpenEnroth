@@ -27,6 +27,7 @@ void BaseRenderer::Initialize() {
 
 void BaseRenderer::BeginScene3D() {
     numBillboardsD3D = 0;
+    _vegetationBillboards.clear();
 }
 
 void BaseRenderer::BeginPausedScene3D() {
@@ -78,12 +79,17 @@ Color BlendColors(Color a1, Color a2) {
 }
 
 RenderBillboardD3D *BaseRenderer::TransformBillboard(const RenderBillboard *pBillboard, int parent) {
-    GraphicsImage *sprite = pBillboard->sprite;
-    assert(sprite);
-
     RenderBillboardD3D *billboard = nextBillboard();
     if (!billboard)
         return nullptr;
+
+    fillBillboard(billboard, pBillboard, parent);
+    return billboard;
+}
+
+void BaseRenderer::fillBillboard(RenderBillboardD3D *billboard, const RenderBillboard *pBillboard, int parent) {
+    GraphicsImage *sprite = pBillboard->sprite;
+    assert(sprite);
 
     float scr_proj_x = pBillboard->screenspace_projection_factor.x;
     float scr_proj_y = pBillboard->screenspace_projection_factor.y;
@@ -157,8 +163,6 @@ RenderBillboardD3D *BaseRenderer::TransformBillboard(const RenderBillboard *pBil
     billboard->view_space_L2 = pBillboard->view_space_L2;
     billboard->sParentBillboardID = parent;
     billboard->paletteId = pBillboard->uPaletteId;
-
-    return billboard;
 }
 
 bool BaseRenderer::AddBillboardIfVisible(Ptr<GraphicsImage> sprite, int palette, const Vec3f& pos, const Vec2f& scale, BillboardFlags flags, Pid id, int sector) {
@@ -200,6 +204,26 @@ bool BaseRenderer::AddSceneryBillboard(Ptr<GraphicsImage> sprite, int palette, c
         added->texture = texture;
         added->textureRect = textureRect;
     }
+    return true;
+}
+
+bool BaseRenderer::AddVegetationBillboard(Ptr<GraphicsImage> sprite, int palette, const Vec3f &pos, const Vec2f &scale,
+                                          BillboardFlags flags, Ptr<GraphicsImage> texture, const Rectf &textureRect) {
+    assert(sprite != nullptr);
+    assert(texture != nullptr);
+
+    std::optional<RenderBillboard> billboard = pCamera3D->projectSprite(sprite, pos, scale);
+    if (!billboard)
+        return false;
+
+    billboard->uPaletteId = palette;
+    billboard->flags = flags;
+
+    _vegetationBillboards.emplace_back();
+    RenderBillboardD3D *added = &_vegetationBillboards.back();
+    fillBillboard(added, &billboard.value(), -1);
+    added->texture = texture;
+    added->textureRect = textureRect;
     return true;
 }
 
@@ -321,6 +345,10 @@ bool BaseRenderer::Reinitialize(bool firstInit) {
 
 void BaseRenderer::DoRenderBillboards_D3D() {
     SortBillboards();
+}
+
+void BaseRenderer::DrawVegetation() {
+    _vegetationBillboards.clear();
 }
 
 Sizei BaseRenderer::GetRenderDimensions() {
