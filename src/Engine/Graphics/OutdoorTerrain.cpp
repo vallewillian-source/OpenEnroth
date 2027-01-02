@@ -50,13 +50,14 @@ void OutdoorTerrain::reset(int cells) {
     _cells = cells;
     outdoorGridCenter = (cells + 1) / 2;
     maxPartyAxisDistance = isLargeMap() ? static_cast<float>(outdoorGridCenter * 512 - 16) : 22528.0f;
-    _heightMap = Image<uint8_t>::solid(0, cells + 1, cells + 1);
+    _heightMap = Image<uint16_t>::solid(0, cells + 1, cells + 1);
+    _maxHeight = 0;
     _tileMap = Image<int16_t>::solid(0, cells, cells);
     _originalTileMap = Image<int16_t>::solid(0, cells, cells);
     _normalMap = Image<std::array<Vec3f, 2>>::solid({Vec3f(0, 0, 1), Vec3f(0, 0, 1)}, cells, cells);
 }
 
-void OutdoorTerrain::loadLarge(int cells, std::span<const uint8_t> heightMap, std::span<const uint16_t> tileMap) {
+void OutdoorTerrain::loadLarge(int cells, std::span<const uint16_t> heightMap, std::span<const uint16_t> tileMap) {
     reset(cells);
     assert(heightMap.size() == static_cast<size_t>(cells + 1) * (cells + 1));
     assert(tileMap.size() == static_cast<size_t>(cells) * cells);
@@ -65,6 +66,7 @@ void OutdoorTerrain::loadLarge(int cells, std::span<const uint8_t> heightMap, st
         _tileMap.pixels()[i] = static_cast<int16_t>(tileMap[i]);
         _originalTileMap.pixels()[i] = static_cast<int16_t>(tileMap[i]);
     }
+    recalculateMaxHeight();
     recalculateNormals();
 }
 
@@ -72,7 +74,7 @@ float OutdoorTerrain::heightByGrid(Pointi gridPos) const {
     if (!_heightMap.geometry().contains(gridPos))
         return 0;
 
-    return 32 * _heightMap[gridPos];
+    return _heightMap[gridPos];
 }
 
 float OutdoorTerrain::heightByPos(const Vec3f &pos) const {
@@ -257,6 +259,10 @@ void OutdoorTerrain::recalculateTransitions(Image<int16_t> *tileMap) {
                 map[y][x] = tileId;
         }
     }
+}
+
+void OutdoorTerrain::recalculateMaxHeight() {
+    _maxHeight = *std::ranges::max_element(_heightMap.pixels());
 }
 
 OutdoorTerrain::TileGeometry OutdoorTerrain::tileGeometryByGrid(Pointi gridPos) const {

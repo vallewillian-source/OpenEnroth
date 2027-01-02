@@ -71,10 +71,10 @@ class OutdoorTerrain {
      * Loads terrain whose tile ids were baked by the map generator, skipping season and transition recalculation.
      *
      * @param cells                     Number of terrain cells per side.
-     * @param heightMap                 (cells + 1) * (cells + 1) height values in 32-unit steps.
+     * @param heightMap                 (cells + 1) * (cells + 1) height values in world units, 1 unit is 1 cm.
      * @param tileMap                   cells * cells tile ids into the tile table.
      */
-    void loadLarge(int cells, std::span<const uint8_t> heightMap, std::span<const uint16_t> tileMap);
+    void loadLarge(int cells, std::span<const uint16_t> heightMap, std::span<const uint16_t> tileMap);
 
     /**
      * @return                          Number of terrain cells per side.
@@ -88,6 +88,13 @@ class OutdoorTerrain {
      */
     [[nodiscard]] bool isLargeMap() const {
         return _cells > 127;
+    }
+
+    /**
+     * @return                          Highest terrain height in world units, 1 unit is 1 cm.
+     */
+    [[nodiscard]] int maxHeight() const {
+        return _maxHeight;
     }
 
     /**
@@ -125,7 +132,7 @@ class OutdoorTerrain {
 
     [[nodiscard]] Vec3i vertexByGridUnsafe(Pointi gridPos) const {
         Vec2i tmp = gridToWorld(gridPos);
-        return Vec3i(tmp.x, tmp.y, 32 * _heightMap[gridPos]);
+        return Vec3i(tmp.x, tmp.y, _heightMap[gridPos]);
     }
 
     /**
@@ -192,12 +199,14 @@ class OutdoorTerrain {
 
     void recalculateNormals();
     void recalculateTransitions(Image<int16_t> *tileMap);
+    void recalculateMaxHeight();
     [[nodiscard]] TileGeometry tileGeometryByGrid(Pointi gridPos) const;
 
  private:
     int _cells = 127; // Terrain cells per side, the height map has one more vertex per side.
     std::array<Tileset, 4> _tilesets; // Tileset ids used in this location, [3] is road tileset.
-    Image<uint8_t> _heightMap; // Height map, to get actual height multiply by 32.
+    Image<uint16_t> _heightMap; // Height map in world units, 1 unit is 1 cm.
+    int _maxHeight = 0; // Highest value in _heightMap.
     Image<int16_t> _tileMap; // Tile id map, indices into the global tile table.
     Image<int16_t> _originalTileMap; // Same as above, but w/o seasonal changes.
     Image<std::array<Vec3f, 2>> _normalMap; // Terrain normal map, two normals per tile for two triangles.
