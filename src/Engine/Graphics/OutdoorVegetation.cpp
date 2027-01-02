@@ -622,7 +622,8 @@ void OutdoorVegetation::draw() {
             buildRegionBuffers();
 
         _drawList.clear();
-        int remaining = maxVegetationBillboards;
+        const int maxPlants = maxAtlasVegetationBillboards;
+        int remaining = maxPlants;
         bool limitReached = false;
 
         for (size_t regionIndex : _regionOrder) {
@@ -653,7 +654,7 @@ void OutdoorVegetation::draw() {
 
         if (limitReached && !_limitReported) {
             _limitReported = true;
-            MM_WARNING("Vegetation billboard limit of {} reached, some plants are not drawn", maxVegetationBillboards);
+            MM_WARNING("Vegetation billboard limit of {} reached, some plants are not drawn", maxPlants);
         }
         if (!_drawList.empty())
             render->DrawVegetation(_drawList, _atlas.get());
